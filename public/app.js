@@ -43,6 +43,7 @@ function renderTop() {
   $('#ppower').textContent = 'Team power ' + fmt(S.teamPower);
   $('#gold').textContent = fmt(S.gold);
   $('#gems').textContent = fmt(S.gems);
+  $('#energy').textContent = S.energy + '/' + S.energyMax;
 }
 
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -54,16 +55,24 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 function render() { ({ campaign, heroes, team, summon, ranks })[tab](); }
 
 // ---------- campaign ----------
+function fmtTime(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; }
 function campaign() {
   const n = S.next, ok = S.teamPower >= n.enemyPower * 0.8;
+  const canFight = S.energy >= S.energyCost;
   $('#view').innerHTML = `
     <h2>Campaign</h2>
+    <div class="card energy">
+      <div><b>⚡ Energy ${S.energy}/${S.energyMax}</b><br><small style="color:var(--dim)">Each battle uses ${S.energyCost}. Heroes recover 1 energy every 2 min${S.energy < S.energyMax ? ` — next in ${fmtTime(S.nextEnergyIn)}` : ' — full'}.</small>
+        <div class="bar big"><i style="width:${100 * S.energy / S.energyMax}%"></i></div></div>
+      <button class="btn" id="refill" ${S.energy >= S.energyMax ? 'disabled' : ''}>Refill · 💎 ${S.refillGems}</button>
+    </div>
     <div class="card">
       <div class="stage-head"><div><b>Chapter ${n.chapter} · Stage ${n.stage}</b> <span class="ch">${n.chapterName}</span></div>${n.boss ? '<span class="boss">BOSS</span>' : ''}</div>
       <div class="lineup">${n.enemies.map(e => `<div class="unit">${av(e)}<small>${e.name}<br>Lv ${n.level}</small></div>`).join('')}</div>
       <div class="vs"><span>Your power <b>${fmt(S.teamPower)}</b></span><span>Enemy power <b>${fmt(n.enemyPower)}</b></span></div>
-      <p class="meta" style="color:var(--dim);margin:0 0 12px">Rewards: 🪙 ${n.rewards.gold} · 💎 ${n.rewards.gems}${ok ? '' : ' — <span style="color:var(--red)">this fight looks hard; level up your heroes first</span>'}</p>
-      <button class="btn gold" id="fight">Fight</button>
+      <p class="meta" style="color:var(--dim);margin:0 0 12px">Win: 🪙 ${n.rewards.gold} · 💎 ${n.rewards.gems}. Lose: you still get 🪙 ${Math.round(n.rewards.gold * 0.35)}.${ok ? '' : ' <span style="color:var(--red)">This fight looks hard — level up your heroes first.</span>'}</p>
+      <button class="btn gold" id="fight" ${canFight ? '' : 'disabled'}>${canFight ? `Fight · ⚡${S.energyCost}` : 'Heroes resting — refill or wait'}</button>
+      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Tip: in battle, tap a glowing hero to fire their <b>super attack</b>.</p>
     </div>
     <div class="card idle">
       <div><b>Camp rewards</b><br><small style="color:var(--dim)">${fmt(S.idleRates.goldPerHour)} gold/hour while you are away (up to ${S.idle.cap} h)</small></div>
@@ -74,71 +83,96 @@ function campaign() {
       <button class="btn" id="daily" ${S.dailyReady ? '' : 'disabled'}>${S.dailyReady ? 'Claim' : 'Claimed'}</button>
     </div>`;
   $('#fight').onclick = fight;
+  $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); toast(`Collected ${j.collected.gold} gold and ${j.collected.gems} gems`); render(); } catch (e) { toast(e.message); } };
   $('#daily').onclick = async () => { try { const j = await api('daily', {}); toast(`Daily gift: ${j.gift.gold} gold, ${j.gift.gems} gems`); render(); } catch (e) { toast(e.message); } };
 }
+setInterval(() => { if (S && tab === 'campaign' && $('#battle').classList.contains('hidden') && $('#modal').classList.contains('hidden')) api('me').then(() => campaign()).catch(() => {}); }, 30000);
 
 async function fight() {
   $('#fight').disabled = true;
-  try { const j = await api('battle', {}); await playBattle(j.result); showResult(j); }
-  catch (e) { toast(e.message); }
+  try {
+    const start = await api('battle/start', {});
+    const casts = await playBattle(start);
+    const j = await api('battle/finish', { battleId: start.battleId, casts });
+    showResult(j);
+  } catch (e) { toast(e.message); }
   render();
 }
 
-// ---------- battle playback ----------
-let speed = 1, skip = false;
+// ---------- battle (you tap heroes to fire super attacks) ----------
+let speed = 1, skip = false, auto = localStorage.getItem('rov_auto') === '1';
 $('#speedBtn').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('#speedBtn').textContent = 'Speed ×' + speed; };
 $('#skipBtn').onclick = () => { skip = true; };
+$('#autoBtn').onclick = () => { auto = !auto; localStorage.setItem('rov_auto', auto ? '1' : '0'); $('#autoBtn').textContent = 'Auto super: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto); };
 const wait = ms => new Promise(r => setTimeout(r, skip ? 0 : ms / speed));
 
-async function playBattle(res) {
+async function playBattle(start) {
   skip = false;
-  const units = {}, hp = {}, sh = {}, en = {};
-  const card = u => `<div class="bu" id="u_${u.id}">${av(u)}<div class="nm">${u.name}</div>
-    <div class="bar"><i style="width:100%"></i></div><div class="bar sh"><i style="width:0"></i></div><div class="bar en"><i style="width:0"></i></div></div>`;
-  res.units.forEach(u => { units[u.id] = u; hp[u.id] = u.maxHp; sh[u.id] = 0; en[u.id] = 0; });
-  $('#sideA').innerHTML = res.units.filter(u => u.side === 'a').map(card).join('');
-  $('#sideE').innerHTML = res.units.filter(u => u.side === 'e').map(card).join('');
-  $('#blog').innerHTML = '';
+  $('#autoBtn').textContent = 'Auto super: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
+  const E = window.RovEngine, st = E.create(start.units, start.seed);
+  const U = {}; st.units.forEach(u => U[u.id] = u);
+  const casts = [], taps = new Set();
+  const card = u => `<div class="bu ${u.side === 'a' ? 'mine' : ''}" id="u_${u.id}" data-id="${u.id}">${av(u)}<div class="nm">${u.name}</div>
+    <div class="bar"><i style="width:100%"></i></div><div class="bar sh"><i style="width:0"></i></div><div class="bar en"><i style="width:0"></i></div><div class="tap">SUPER!</div></div>`;
+  $('#sideA').innerHTML = st.units.filter(u => u.side === 'a').map(card).join('');
+  $('#sideE').innerHTML = st.units.filter(u => u.side === 'e').map(card).join('');
+  $('#blog').innerHTML = `<div class="sk">Stage ${start.stage.chapter}-${start.stage.stage}. Fill a hero's blue bar, then tap the hero for a super attack!</div>`;
   $('#battle').classList.remove('hidden');
   const el = id => document.getElementById('u_' + id);
+  document.querySelectorAll('.bu.mine').forEach(c => c.onclick = () => {
+    const u = U[c.dataset.id];
+    if (u.hp > 0 && u.energy >= 100) { taps.add(u.id); c.classList.add('tapped'); }
+    else if (u.hp > 0) toast(`${u.name}'s super attack charges as they fight (${u.energy}%)`);
+  });
   const setBars = id => {
-    const b = el(id).querySelectorAll('.bar i'), u = units[id];
-    b[0].style.width = (100 * hp[id] / u.maxHp) + '%';
-    b[1].style.width = Math.min(100, 100 * sh[id] / u.maxHp) + '%';
-    b[2].style.width = en[id] + '%';
-    el(id).classList.toggle('dead', hp[id] <= 0);
+    const u = U[id], b = el(id).querySelectorAll('.bar i');
+    b[0].style.width = (100 * u.hp / u.maxHp) + '%';
+    b[1].style.width = Math.min(100, 100 * u.shield / u.maxHp) + '%';
+    b[2].style.width = u.energy + '%';
+    el(id).classList.toggle('dead', u.hp <= 0);
+    el(id).classList.toggle('ready', u.side === 'a' && u.hp > 0 && u.energy >= 100);
   };
   const float = (id, text, cls) => { const f = document.createElement('div'); f.className = 'float ' + cls; f.textContent = text; el(id).appendChild(f); setTimeout(() => f.remove(), 900); };
   const line = html => { const b = $('#blog'); b.insertAdjacentHTML('beforeend', `<div>${html}</div>`); b.scrollTop = b.scrollHeight; };
-
-  for (const ev of res.log) {
+  async function show(ev) {
     const src = el(ev.src); src.classList.add('act');
-    if (ev.t === 'skill') { en[ev.src] = 0; line(`<span class="sk">${units[ev.src].name}: ${ev.name}!</span>`); }
-    else en[ev.src] = ev.energy;
+    if (ev.t === 'skill') { line(`<span class="sk">${U[ev.src].name}: ${ev.name}!</span>`); src.classList.add('casting'); }
     for (const h of ev.hits || []) {
       const t = el(h.id); t.classList.remove('hit'); void t.offsetWidth; t.classList.add('hit');
-      hp[h.id] = h.hp; sh[h.id] = h.shield; en[h.id] = Math.min(100, en[h.id] + 12);
       float(h.id, (h.crit ? 'CRIT ' : '-') + h.dmg, h.crit ? 'crit' : 'dmg');
-      if (ev.t === 'atk') line(`${units[ev.src].name} hits ${units[h.id].name} for ${h.dmg}${h.crit ? ' (critical)' : ''}`);
-      if (h.dead) line(`<b>${units[h.id].name} falls.</b>`);
+      if (h.dead) line(`<b>${U[h.id].name} falls.</b>`);
       setBars(h.id);
     }
-    for (const h of ev.heals || []) { hp[h.id] = h.hp; float(h.id, '+' + h.amt, 'heal'); setBars(h.id); }
-    for (const s of ev.shields || []) { if (s.shield !== undefined) { sh[s.id] = s.shield; float(s.id, '🛡 ' + s.amt, 'shield'); } else float(s.id, 'ATK +' + s.buff + '%', 'shield'); setBars(s.id); }
+    for (const h of ev.heals || []) { float(h.id, '+' + h.amt, 'heal'); setBars(h.id); }
+    for (const s of ev.shields || []) { float(s.id, s.amt !== undefined ? '🛡 ' + s.amt : 'ATK +' + s.buff + '%', 'shield'); setBars(s.id); }
     setBars(ev.src);
-    await wait(ev.t === 'skill' ? 900 : 520);
-    src.classList.remove('act');
+    await wait(ev.t === 'skill' ? 950 : 480);
+    src.classList.remove('act', 'casting');
   }
-  await wait(600);
+  st.units.forEach(u => setBars(u.id));
+  while (!st.over) {
+    // fire super attacks the player tapped (or all ready heroes when Auto is on / Skip pressed)
+    const ready = st.units.filter(u => u.side === 'a' && u.hp > 0 && u.energy >= 100 && (auto || skip || taps.has(u.id)));
+    for (const u of ready) {
+      taps.delete(u.id); el(u.id).classList.remove('tapped');
+      const at = st.step, ev = E.cast(st, u);
+      if (ev) { casts.push({ at, unit: u.id }); await show(ev); }
+      if (st.over) break;
+    }
+    if (st.over) break;
+    const ev = E.step(st, false);
+    if (ev) await show(ev);
+  }
+  await wait(700);
   $('#battle').classList.add('hidden');
+  return casts;
 }
 
 function showResult(j) {
-  const r = j.result;
-  $('#modalCard').innerHTML = r.win
+  $('#modalCard').innerHTML = j.win
     ? `<h3 class="win">Victory!</h3><p>Stage ${j.stage.chapter}-${j.stage.stage} cleared.</p><p>🪙 +${j.rewards.gold} · 💎 +${j.rewards.gems}</p><button class="btn gold" id="mOk">Continue</button>`
-    : `<h3 class="lose">Defeat</h3><p>Your team fell. Level up heroes, try a different team, or summon new heroes.</p><button class="btn gold" id="mOk">OK</button>`;
+    : `<h3 class="lose">Defeat</h3><p>You still earned 🪙 +${j.rewards.gold}. Level up heroes, change the team, or time your super attacks better.</p><button class="btn gold" id="mOk">OK</button>`;
   $('#modal').classList.remove('hidden');
   $('#mOk').onclick = () => $('#modal').classList.add('hidden');
 }

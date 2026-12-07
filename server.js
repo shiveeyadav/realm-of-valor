@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { HEROES, RARITY, STARTERS, ENEMIES, stageInfo } = require('./game/data');
-const { simulate, heroStats, enemyStats, power } = require('./game/battle');
+const { simulate, buildUnits, heroStats, enemyStats, power } = require('./game/battle');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -26,6 +26,11 @@ function save() {
 const SUMMON_COST = 100;      // gems per summon
 const IDLE_CAP_H = 12;        // hours of idle rewards that can pile up
 const MAX_STARS = 6;
+const ENERGY_MAX = 60;          // battle energy, like Clash of Clans hero recovery
+const ENERGY_COST = 6;          // energy per battle
+const ENERGY_REGEN_MS = 2 * 60 * 1000; // +1 energy every 2 minutes
+const REFILL_GEMS = 50;         // gems to refill energy instantly
+const LOSS_SHARE = 0.35;        // share of gold you still get when you lose
 const now = () => Date.now();
 
 function hashPw(pw, salt = crypto.randomBytes(16).toString('hex')) {
@@ -50,14 +55,20 @@ function teamPower(p) {
 }
 function idleRates(p) {
   const s = stageInfo(p.stage);
-  return { goldPerHour: 200 + p.stage * 60, xpPerHour: 0, gemsPerHour: 2 + Math.floor(p.stage / 5) };
+  return { goldPerHour: 400 + p.stage * 120, xpPerHour: 0, gemsPerHour: 2 + Math.floor(p.stage / 5) };
 }
 function idlePending(p) {
   const hrs = Math.min(IDLE_CAP_H, (now() - p.idleFrom) / 3.6e6);
   const r = idleRates(p);
   return { hours: +hrs.toFixed(2), gold: Math.floor(r.goldPerHour * hrs), gems: Math.floor(r.gemsPerHour * hrs), cap: IDLE_CAP_H };
 }
-function levelCost(level) { return Math.round(80 * Math.pow(level, 1.6)); }
+function levelCost(level) { return Math.round(70 * Math.pow(level, 1.5)); }
+function syncEnergy(p) {
+  if (p.energy === undefined) { p.energy = ENERGY_MAX; p.energyAt = now(); }
+  if (p.energy >= ENERGY_MAX) { p.energyAt = now(); return; }
+  const gained = Math.floor((now() - p.energyAt) / ENERGY_REGEN_MS);
+  if (gained > 0) { p.energy = Math.min(ENERGY_MAX, p.energy + gained); p.energyAt += gained * ENERGY_REGEN_MS; if (p.energy >= ENERGY_MAX) p.energyAt = now(); }
+}
 
 function publicState(p) {
   const heroes = Object.entries(p.heroes).map(([key, h]) => {
@@ -67,7 +78,10 @@ function publicState(p) {
       ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level) };
   }).sort((a, b) => b.power - a.power);
   const s = stageInfo(p.stage);
+  syncEnergy(p);
   return {
+    energy: p.energy, energyMax: ENERGY_MAX, energyCost: ENERGY_COST, refillGems: REFILL_GEMS,
+    nextEnergyIn: p.energy >= ENERGY_MAX ? 0 : Math.max(0, ENERGY_REGEN_MS - (now() - p.energyAt)),
     name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
@@ -156,22 +170,54 @@ app.post('/api/team', auth, (req, res) => {
   res.json({ state: publicState(req.player) });
 });
 
-app.post('/api/battle', auth, (req, res) => {
+// Battles are played in the browser (player taps super attacks). The server hands out the seed,
+// then replays the battle with the player's taps to get the real result before paying rewards.
+const pending = new Map(); // battleId -> {user, seed, stage, units, at}
+app.post('/api/battle/start', auth, (req, res) => {
   const p = req.player;
+  syncEnergy(p);
+  if (p.energy < ENERGY_COST) {
+    const mins = Math.ceil(((ENERGY_COST - p.energy) * ENERGY_REGEN_MS - (now() - p.energyAt)) / 60000);
+    return res.status(400).json({ error: `Your heroes are resting. Energy back in about ${mins} min, or refill now for ${REFILL_GEMS} gems.`, code: 'no_energy' });
+  }
+  p.energy -= ENERGY_COST; if (p.energy < ENERGY_MAX && p.energy + ENERGY_COST >= ENERGY_MAX) p.energyAt = now();
   const s = stageInfo(p.stage);
   const team = p.team.map(k => ({ key: k, ...p.heroes[k] }));
-  const result = simulate(team, s.enemies.map(k => ({ key: k, level: s.level })), crypto.randomInt(1, 2 ** 31));
-  p.battles++;
-  let rewards = null;
-  if (result.win) {
-    p.wins++;
-    rewards = s.rewards;
-    p.gold += rewards.gold; p.gems += rewards.gems;
-    // XP goes to every hero in the team as free levels once enough piles up
-    p.stage++;
-  }
+  const units = buildUnits(team, s.enemies.map(k => ({ key: k, level: s.level })));
+  const seed = crypto.randomInt(1, 2 ** 31);
+  const id = crypto.randomBytes(12).toString('hex');
+  for (const [k, v] of pending) if (now() - v.at > 3.6e6) pending.delete(k);
+  pending.set(id, { user: p.name.toLowerCase(), seed, stageIndex: p.stage, team, enemies: s.enemies.map(k => ({ key: k, level: s.level })), at: now() });
   save();
-  res.json({ result, rewards, stage: s, state: publicState(p) });
+  res.json({ battleId: id, seed, units, stage: s, state: publicState(p) });
+});
+
+app.post('/api/battle/finish', auth, (req, res) => {
+  const p = req.player, b = pending.get(String(req.body.battleId || ''));
+  if (!b || b.user !== p.name.toLowerCase()) return res.status(400).json({ error: 'That battle has expired. Start a new one.' });
+  pending.delete(String(req.body.battleId));
+  const casts = Array.isArray(req.body.casts)
+    ? req.body.casts.filter(c => c && Number.isInteger(c.at) && /^a[0-4]$/.test(c.unit)).slice(0, 200) : null;
+  const result = simulate(b.team, b.enemies, b.seed, casts || []);
+  const s = stageInfo(b.stageIndex);
+  p.battles++;
+  let rewards;
+  if (result.win && p.stage === b.stageIndex) {
+    p.wins++; rewards = { ...s.rewards, win: true }; p.stage++;
+  } else {
+    rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE), gems: 0, win: false };
+  }
+  p.gold += rewards.gold; p.gems += rewards.gems;
+  save();
+  res.json({ win: result.win, rewards, stage: s, state: publicState(p) });
+});
+
+app.post('/api/energy/refill', auth, (req, res) => {
+  const p = req.player; syncEnergy(p);
+  if (p.energy >= ENERGY_MAX) return res.status(400).json({ error: 'Energy is already full.' });
+  if (p.gems < REFILL_GEMS) return res.status(400).json({ error: `You need ${REFILL_GEMS} gems.` });
+  p.gems -= REFILL_GEMS; p.energy = ENERGY_MAX; p.energyAt = now(); save();
+  res.json({ state: publicState(p) });
 });
 
 app.post('/api/levelup', auth, (req, res) => {

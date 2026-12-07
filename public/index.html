@@ -28,7 +28,7 @@
 <div id="game" class="screen hidden">
   <header class="top">
     <div class="who"><span id="pname"></span><small id="ppower"></small></div>
-    <div class="res"><span title="Gold">🪙 <b id="gold"></b></span><span title="Gems">💎 <b id="gems"></b></span></div>
+    <div class="res"><span title="Energy">⚡ <b id="energy"></b></span><span title="Gold">🪙 <b id="gold"></b></span><span title="Gems">💎 <b id="gems"></b></span></div>
   </header>
   <main id="view"></main>
   <nav class="tabs">
@@ -45,11 +45,12 @@
     <div class="side enemy" id="sideE"></div>
     <div class="blog" id="blog"></div>
     <div class="side ally" id="sideA"></div>
-    <div class="bctrl"><button id="speedBtn" class="btn small">Speed ×1</button><button id="skipBtn" class="btn small">Skip</button></div>
+    <div class="bctrl"><button id="autoBtn" class="btn small">Auto super: OFF</button><button id="speedBtn" class="btn small">Speed ×1</button><button id="skipBtn" class="btn small">Skip</button></div>
   </div>
 </div>
 <div id="toast" class="toast"></div>
 <div id="modal" class="overlay hidden"><div class="modal-card" id="modalCard"></div></div>
+<script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

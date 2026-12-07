@@ -66,3 +66,11 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 @media (max-width:560px){.bu{width:66px}.bu .av{width:48px;height:48px;font-size:22px}.logo{font-size:34px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .hero .top2>div{text-align:left;flex:1}
+
+.energy{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.energy>div{flex:1;min-width:200px}
+.bar.big{height:10px;margin-top:8px}.bar.big i{background:linear-gradient(90deg,#58a6e8,#8fd0ff)}
+.bu.mine{cursor:pointer}.bu .tap{display:none;font-size:11px;font-weight:800;color:#ffe27a;margin-top:3px;letter-spacing:.5px}
+.bu.ready .tap{display:block;animation:blink .8s infinite alternate}.bu.ready .av{box-shadow:0 0 0 3px #ffd24a,0 0 22px #ffd24a;animation:pulse .9s infinite alternate}
+.bu.tapped .av{box-shadow:0 0 0 4px #fff,0 0 28px #fff}.bu.casting .av{transform:scale(1.25)}
+@keyframes pulse{to{box-shadow:0 0 0 3px #ffd24a,0 0 34px #ffb020}}@keyframes blink{to{opacity:.4}}
+.res{gap:12px}

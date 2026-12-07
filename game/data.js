@@ -67,7 +67,7 @@ function stageInfo(index) {
     enemies: CHAPTERS[ch].stages[st],
     level,
     boss: st === per - 1,
-    rewards: { gold: 120 + index * 45, xp: 60 + index * 25, gems: st === per - 1 ? 60 : 15 },
+    rewards: { gold: 300 + index * 110, xp: 60 + index * 25, gems: st === per - 1 ? 60 : 20 },
   };
 }
 
