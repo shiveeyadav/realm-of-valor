@@ -1,0 +1,17 @@
+# Realm of Valor
+
+A browser hero-collection RPG (original heroes and art), inspired by the idle-RPG genre.
+
+- Register / log in, progress saved on the server
+- 13 heroes (tank, warrior, mage, healer, archer, support) with skills, rarities and stars
+- Campaign: 3 chapters × 5 stages with bosses, then endless scaling
+- Server-side auto battles (speed gauge, energy, skills, shields, heals, crits) animated in the browser
+- Summon (free daily + gems, ×10), hero level-up with gold, idle camp rewards, daily gift, leaderboard
+
+No npm dependencies — plain Node 18+.
+
+```
+node server.js          # http://localhost:3000
+PORT=8080 DATA_DIR=/data node server.js
+```
+Data is stored in `DATA_DIR/db.json`. A `Dockerfile` is included for Shipvolta/Coolify.

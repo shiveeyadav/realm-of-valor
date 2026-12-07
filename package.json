@@ -1,0 +1,4 @@
+{ "name": "realm-of-valor", "version": "0.1.0", "private": true,
+  "description": "Realm of Valor - browser hero-collection RPG",
+  "main": "server.js", "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }, "dependencies": {} }
