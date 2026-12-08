@@ -31,6 +31,19 @@ const ENERGY_COST = 6;          // energy per battle
 const ENERGY_REGEN_MS = 2 * 60 * 1000; // +1 energy every 2 minutes
 const REFILL_GEMS = 50;         // gems to refill energy instantly
 const LOSS_SHARE = 0.35;        // share of gold you still get when you lose
+// Rewards for new players, friends and promo codes
+const SIGNUP_BONUS = { gold: 3000, gems: 500 };                  // everyone, on sign-up
+const REF_NEW = { gold: 2000, gems: 250, energy: 30 };           // new player who used a friend's code
+const REF_OWNER = { gold: 1500, gems: 200, energy: 30 };         // the friend who invited them
+const REF_MAX = 25;                                              // invites that pay the inviter
+const REF_WINDOW_MS = 7 * 24 * 3.6e6;                            // can add a friend's code up to 7 days after sign-up
+// Promo codes: code -> rewards. Extra codes can be added with PROMO_CODES='{"CODE":{"gems":100}}'
+const PROMOS = Object.assign({
+  WELCOME: { gems: 300, gold: 3000 },
+  VALOR100: { gems: 100 },
+  FRIENDS: { gems: 200, energy: 30 },
+  HEROWEEK: { gems: 150, gold: 5000 },
+}, (() => { try { return JSON.parse(process.env.PROMO_CODES || '{}'); } catch (_) { return {}; } })());
 const now = () => Date.now();
 
 function hashPw(pw, salt = crypto.randomBytes(16).toString('hex')) {
@@ -44,10 +57,40 @@ function checkPw(pw, stored) {
 
 function newPlayer(name) {
   return {
-    name, created: now(), gold: 1500, gems: 300, stage: 0, battles: 0, wins: 0,
+    name, created: now(), gold: 1500 + SIGNUP_BONUS.gold, gems: 300 + SIGNUP_BONUS.gems, stage: 0, battles: 0, wins: 0,
+    code: newRefCode(name), refBy: null, refCount: 0, promos: [],
     heroes: Object.fromEntries(STARTERS.map(k => [k, { level: 1, stars: 1 }])),
     team: [...STARTERS], idleFrom: now(), freeSummonAt: 0, dailyAt: 0,
   };
+}
+
+function newRefCode(name) {
+  const base = String(name).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5) || 'HERO';
+  let c; do { c = base + crypto.randomInt(100, 1000); } while (Object.values(db.users).some(u => u.player.code === c));
+  return c;
+}
+function ensureCode(p) { if (!p.code) { p.code = newRefCode(p.name); p.refCount = p.refCount || 0; p.promos = p.promos || []; save(); } }
+function give(p, r) {
+  p.gold += r.gold || 0; p.gems += r.gems || 0;
+  if (r.energy) { syncEnergy(p); p.energy += r.energy; }   // may go above the cap as a bonus
+}
+function ownerOfCode(code) {
+  code = String(code || '').trim().toUpperCase();
+  return code ? Object.values(db.users).find(u => u.player.code === code) : null;
+}
+// Links a new player to the friend who invited them and pays both. Returns an error string or null.
+function applyReferral(p, code) {
+  if (p.refBy) return 'You already used a friend\'s code.';
+  if (now() - p.created > REF_WINDOW_MS) return 'Friend codes can only be added in your first 7 days.';
+  const owner = ownerOfCode(code);
+  if (!owner) return 'That friend code does not exist.';
+  if (owner.player === p) return 'You cannot use your own code.';
+  p.refBy = owner.player.code;
+  give(p, REF_NEW);
+  ensureCode(owner.player);
+  if ((owner.player.refCount || 0) < REF_MAX) give(owner.player, REF_OWNER);
+  owner.player.refCount = (owner.player.refCount || 0) + 1;
+  return null;
 }
 
 function teamPower(p) {
@@ -78,8 +121,11 @@ function publicState(p) {
       ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level) };
   }).sort((a, b) => b.power - a.power);
   const s = stageInfo(p.stage);
-  syncEnergy(p);
+  syncEnergy(p); ensureCode(p);
   return {
+    code: p.code, refBy: p.refBy, refCount: p.refCount || 0,
+    canAddRef: !p.refBy && now() - p.created < REF_WINDOW_MS,
+    refRewards: { you: REF_NEW, friend: REF_OWNER, max: REF_MAX }, signupBonus: SIGNUP_BONUS,
     energy: p.energy, energyMax: ENERGY_MAX, energyCost: ENERGY_COST, refillGems: REFILL_GEMS,
     nextEnergyIn: p.energy >= ENERGY_MAX ? 0 : Math.max(0, ENERGY_REGEN_MS - (now() - p.energyAt)),
     name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
@@ -144,10 +190,13 @@ app.post('/api/register', (req, res) => {
   if (String(password || '').length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   const k = u.toLowerCase();
   if (db.users[k]) return res.status(409).json({ error: 'That username is taken.' });
+  const ref = String(req.body.ref || '').trim();
+  if (ref && !ownerOfCode(ref)) return res.status(400).json({ error: 'That friend code does not exist. Check it or leave it empty.' });
   db.users[k] = { username: u, pw: hashPw(password), player: newPlayer(u) };
+  const refUsed = ref ? !applyReferral(db.users[k].player, ref) : false;
   const tok = crypto.randomBytes(24).toString('hex');
   db.sessions[tok] = k; save();
-  res.json({ token: tok, state: publicState(db.users[k].player) });
+  res.json({ token: tok, welcome: { ...SIGNUP_BONUS, ref: refUsed ? REF_NEW : null }, state: publicState(db.users[k].player) });
 });
 
 app.post('/api/login', (req, res) => {
@@ -271,9 +320,32 @@ app.post('/api/idle', auth, (req, res) => {
 app.post('/api/daily', auth, (req, res) => {
   const p = req.player;
   if (now() < p.dailyAt) return res.status(400).json({ error: 'Daily reward already claimed. Come back later.' });
-  const gift = { gold: 800 + p.stage * 50, gems: 80 };
+  const gift = { gold: 800 + p.stage * 50, gems: 120 };
   p.gold += gift.gold; p.gems += gift.gems; p.dailyAt = now() + 20 * 3.6e6; save();
   res.json({ gift, state: publicState(p) });
+});
+
+app.post('/api/referral', auth, (req, res) => {
+  const err = applyReferral(req.player, req.body.code);
+  if (err) return res.status(400).json({ error: err });
+  save();
+  res.json({ reward: REF_NEW, state: publicState(req.player) });
+});
+
+app.post('/api/promo', auth, (req, res) => {
+  const p = req.player, code = String(req.body.code || '').trim().toUpperCase();
+  p.promos = p.promos || [];
+  // A friend's referral code typed here works too
+  if (!PROMOS[code] && ownerOfCode(code)) {
+    const err = applyReferral(p, code);
+    if (err) return res.status(400).json({ error: err });
+    save(); return res.json({ reward: REF_NEW, state: publicState(p) });
+  }
+  const r = PROMOS[code];
+  if (!r) return res.status(400).json({ error: 'That code is not valid.' });
+  if (p.promos.includes(code)) return res.status(400).json({ error: 'You already used this code.' });
+  p.promos.push(code); give(p, r); save();
+  res.json({ reward: r, state: publicState(p) });
 });
 
 app.get('/api/leaderboard', (req, res) => {

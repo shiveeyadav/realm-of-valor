@@ -16,6 +16,8 @@
     <form id="authForm">
       <input id="u" placeholder="Username" autocomplete="username" required>
       <input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
+      <input id="ref" placeholder="Friend's code (optional, new players)" autocomplete="off" maxlength="12">
+      <p class="bonus">🎁 New players get <b>💎 500</b> + <b>🪙 3,000</b>. With a friend's code: <b>💎 250</b> + <b>🪙 2,000</b> + <b>⚡ 30</b> more!</p>
       <div class="row">
         <button type="submit" data-mode="login" class="btn gold">Log in</button>
         <button type="submit" data-mode="register" class="btn">Create account</button>
@@ -36,12 +38,13 @@
     <button data-tab="heroes">🧙<span>Heroes</span></button>
     <button data-tab="team">🛡️<span>Team</span></button>
     <button data-tab="summon">🔮<span>Summon</span></button>
+    <button data-tab="gifts">🎁<span>Gifts</span></button>
     <button data-tab="ranks">🏆<span>Ranks</span></button>
   </nav>
 </div>
 
 <div id="battle" class="overlay hidden">
-  <div class="arena">
+  <div class="arena" id="arena"><div class="fx" id="fx"></div>
     <div class="side enemy" id="sideE"></div>
     <div class="blog" id="blog"></div>
     <div class="side ally" id="sideA"></div>

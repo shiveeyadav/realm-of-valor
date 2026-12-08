@@ -74,3 +74,26 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 .bu.tapped .av{box-shadow:0 0 0 4px #fff,0 0 28px #fff}.bu.casting .av{transform:scale(1.25)}
 @keyframes pulse{to{box-shadow:0 0 0 3px #ffd24a,0 0 34px #ffb020}}@keyframes blink{to{opacity:.4}}
 .res{gap:12px}
+
+/* sign-up bonus, gifts tab */
+.bonus{font-size:13px;color:var(--dim);margin:8px 0 2px;line-height:1.4}.bonus b{color:var(--gold)}
+.invite{background:linear-gradient(135deg,#3a2a12,#22192e);border-color:#e8b64a55}
+.codebox{display:flex;justify-content:space-between;align-items:center;background:#0006;border:1px dashed #e8b64a88;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.codebox span{color:var(--dim);font-size:13px}.codebox b{font-family:Cinzel,serif;font-size:24px;letter-spacing:2px;color:var(--gold)}
+.inp{flex:2;padding:11px 12px;border-radius:10px;border:1px solid #ffffff22;background:#120f1a;color:var(--ink);font-size:16px;text-transform:uppercase;min-width:0}
+.modal-card .big{font-size:22px;font-weight:800;color:var(--gold)}
+
+/* battle effects */
+.arena{position:relative;overflow:hidden}
+.fx{position:absolute;inset:0;pointer-events:none;z-index:6}
+.fxi{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+.spark{width:7px;height:7px;border-radius:50%;box-shadow:0 0 8px currentColor}
+.slash{width:86px;height:5px;border-radius:5px;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 12px #ff9a7a}
+.slash.crit{height:8px;width:110px;box-shadow:0 0 18px #ffd24a}
+.proj{font-size:30px;transform:translate(-50%,-50%)}
+.wave{width:420px;height:160px;border-radius:50%;border:6px solid #fff;box-shadow:0 0 30px #fff8 inset}
+.bubble{width:84px;height:84px;border-radius:50%;border:4px solid #9fc2ff;box-shadow:0 0 20px #9fc2ff88 inset}
+.flash{left:0!important;top:0!important;transform:none!important;width:100%;height:100%}
+.banner{font-family:Cinzel,serif;font-weight:800;font-size:34px;white-space:nowrap;text-shadow:0 3px 0 #000,0 0 24px currentColor;letter-spacing:1px}
+@media (max-width:560px){.banner{font-size:24px}.wave{width:300px}}
+.tabs button{font-size:18px}.tabs button span{font-size:11px}
