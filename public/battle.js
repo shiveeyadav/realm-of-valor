@@ -101,13 +101,13 @@ async function playBattle(start) {
     number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
     sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
     anim(f.querySelector('.ft-move'), [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * (h.crit ? 22 : 12)}px)`, offset: .3 }, { transform: 'translateX(0)' }], 300);
-    if (h.crit) shake(10);
+    if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); }
     setBars(h.id);
     if (h.dead) die(h.id);
   }
   function die(id) {
     const f = el(id); f.classList.add('dead');
-    const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9);
+    const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9); ring(p.x, p.y, '#d8c8a0', 130, 700);
     anim(f.querySelector('.ft-sprite'), [{ transform: 'rotate(0) translateY(0)', opacity: 1 }, { transform: `rotate(${U[id].side === 'a' ? -80 : 80}deg) translateY(10px)`, opacity: .35 }], 600, { fill: 'forwards' });
     if (!skip) { const soul = spawn('soul', p.x, p.y); kill(soul, anim(soul, [{ transform: 'translate(-50%,-50%) scale(.6)', opacity: .9 }, { transform: 'translate(-50%,-260%) scale(1.2)', opacity: 0 }], 1100)); }
   }
@@ -279,9 +279,11 @@ async function playBattle(start) {
       const col = u.role === 'archer' ? '#f0e6c0' : u.key === 'shaman' ? '#7aff9a' : u.key === 'imp' ? '#ff8a2a' : u.key === 'wraith' ? '#9af0ff' : u.role === 'healer' ? '#ffe27a' : u.color;
       anim(el(u.id).querySelector('.ft-sprite'), [{ transform: 'translateX(0)' }, { transform: `translateX(${u.side === 'a' ? -6 : 6}px)`, offset: .4 }, { transform: 'translateX(0)' }], 250);
       swing(u.id);
+      if (!skip) { const m = pos(u.id); sparks(m.x, m.y, col, 8, 40); ring(m.x, m.y, col, 60, 240); }
       await shoot(u.id, h.id, type, col);
       await hitFx(h, u);
     } else {
+      await anim(el(u.id).querySelector('.ft-sprite'), [{ transform: 'scale(1,1)' }, { transform: 'scale(1.06,.92)' }], 120);
       const back = await runTo(u.id, h.id);
       await swing(u.id, u.key === 'troll' || u.key === 'drake');
       await hitFx(h, u);
