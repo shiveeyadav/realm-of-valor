@@ -231,7 +231,9 @@ app.post('/api/battle/start', auth, (req, res) => {
   }
   p.energy -= ENERGY_COST; if (p.energy < ENERGY_MAX && p.energy + ENERGY_COST >= ENERGY_MAX) p.energyAt = now();
   const s = stageInfo(p.stage);
-  const team = p.team.map(k => ({ key: k, ...p.heroes[k] }));
+  // Solo mode: only the lead hero goes into the fight, and fights every enemy alone.
+  const solo = req.body && req.body.solo === true;
+  const team = (solo ? p.team.slice(0, 1) : p.team).map(k => ({ key: k, ...p.heroes[k] }));
   const units = buildUnits(team, s.enemies.map(k => ({ key: k, level: s.level })));
   const seed = crypto.randomInt(1, 2 ** 31);
   const id = crypto.randomBytes(12).toString('hex');

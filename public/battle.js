@@ -42,7 +42,17 @@ async function playBattle(start) {
     if (u.hp > 0 && u.energy >= 100) { taps.add(id); $('#p_' + id).classList.add('tapped'); }
     else if (u.hp > 0) toast(`${u.name.split(' ')[0]}'s super charges as they fight (${u.energy}%)`);
   }
-  $('#tip').textContent = 'When a hero glows, tap them for a SUPER attack!';
+  $('#tip').textContent = 'Move your hero with Back / Forward. Press SUPER when the energy bar is full.';
+  // Solo / lead-hero controls: move the hero along the field and fire its super attack.
+  const leadOf = () => st.units.find(u => u.side === 'a' && u.hp > 0);
+  function nudge(dx) {
+    const lead = leadOf(); if (!lead) return;
+    lead._x = Math.max(12, Math.min(55, lead._x + dx));
+    const n = document.getElementById('u_' + lead.id); if (n) n.style.left = lead._x + '%';
+  }
+  $('#backBtn').onclick = () => nudge(-4);
+  $('#fwdBtn').onclick = () => nudge(4);
+  $('#superBtn').onclick = () => { const lead = leadOf(); if (lead) tap(lead.id); };
   $('#battle').classList.remove('hidden');
 
   // ---------- helpers ----------

@@ -91,6 +91,7 @@ function campaign() {
       <div class="vs"><span>Your power <b>${fmt(S.teamPower)}</b></span><span>Enemy power <b>${fmt(n.enemyPower)}</b></span></div>
       <p class="meta" style="color:var(--dim);margin:0 0 12px">Win: 🪙 ${n.rewards.gold} · 💎 ${n.rewards.gems}. Lose: you still get 🪙 ${Math.round(n.rewards.gold * 0.35)}.${ok ? '' : ' <span style="color:var(--red)">This fight looks hard — level up your heroes first.</span>'}</p>
       <button class="btn gold" id="fight" ${canFight ? '' : 'disabled'}>${canFight ? `Fight · ⚡${S.energyCost}` : 'Heroes resting — refill or wait'}</button>
+      <button class="btn small" id="solo">${soloMode ? 'Mode: Solo hero' : 'Mode: Full team'}</button>
       <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Tip: in battle, tap a glowing hero to fire their <b>super attack</b>.</p>
     </div>
     <div class="card idle">
@@ -102,6 +103,7 @@ function campaign() {
       <button class="btn" id="daily" ${S.dailyReady ? '' : 'disabled'}>${S.dailyReady ? 'Claim' : 'Claimed'}</button>
     </div>`;
   $('#fight').onclick = fight;
+  $('#solo').onclick = () => { soloMode = !soloMode; localStorage.setItem('rov_solo', soloMode ? '1' : '0'); campaign(); };
   $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); toast(`Collected ${j.collected.gold} gold and ${j.collected.gems} gems`); render(); } catch (e) { toast(e.message); } };
   $('#daily').onclick = async () => { try { const j = await api('daily', {}); toast(`Daily gift: ${j.gift.gold} gold, ${j.gift.gems} gems`); render(); } catch (e) { toast(e.message); } };
@@ -111,7 +113,7 @@ setInterval(() => { if (S && tab === 'campaign' && $('#battle').classList.contai
 async function fight() {
   $('#fight').disabled = true;
   try {
-    const start = await api('battle/start', {});
+    const start = await api('battle/start', { solo: soloMode });
     const casts = await playBattle(start);
     const j = await api('battle/finish', { battleId: start.battleId, casts });
     showResult(j);
@@ -121,6 +123,7 @@ async function fight() {
 
 // ---------- battle (you tap heroes to fire super attacks) ----------
 let speed = 1, skip = false, auto = localStorage.getItem('rov_auto') === '1';
+let soloMode = localStorage.getItem('rov_solo') === '1';
 $('#speedBtn').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('#speedBtn').textContent = '×' + speed; };
 $('#skipBtn').onclick = () => { skip = true; };
 $('#autoBtn').onclick = () => { auto = !auto; localStorage.setItem('rov_auto', auto ? '1' : '0'); $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto); };
