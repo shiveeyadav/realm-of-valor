@@ -1,0 +1,321 @@
+// Battle view: side-view battlefield with animated fighters, skill effects and a hero HUD.
+// Uses globals from app.js: $, toast, speed, skip, auto, wait.
+async function playBattle(start) {
+  skip = false;
+  const A = window.RovArt, E = window.RovEngine, st = E.create(start.units, start.seed);
+  const U = {}; st.units.forEach(u => U[u.id] = u);
+  const casts = [], taps = new Set();
+  const arena = $('#arena'), world = $('#world'), stageEl = $('#stage'), fx = $('#fx');
+  $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
+  $('#bgLayer').innerHTML = A.scene(start.stage.chapter);
+  $('#stageName').textContent = `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
+
+  // ---------- formation ----------
+  const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
+  const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
+  const SLOTS = [[38, 75], [33, 94], [25, 65], [19, 85], [9, 74]];
+  const place = side => {
+    const list = st.units.filter(u => u.side === side).sort((a, b) => (isRanged(a) - isRanged(b)) || a.id.localeCompare(b.id));
+    list.forEach((u, i) => { const s = SLOTS[i % SLOTS.length]; u._x = side === 'a' ? s[0] : 100 - s[0]; u._y = s[1]; });
+  };
+  place('a'); place('e');
+
+  world.querySelectorAll('.ft').forEach(n => n.remove());
+  for (const u of st.units) {
+    const d = document.createElement('div');
+    d.className = 'ft ' + (u.side === 'a' ? 'ally' : 'foe');
+    d.id = 'u_' + u.id;
+    d.style.left = u._x + '%'; d.style.top = u._y + '%'; d.style.zIndex = Math.round(u._y);
+    d.style.setProperty('--s', A.SIZE[u.key] || 1);
+    d.style.setProperty('--d', (Math.random() * 1.2).toFixed(2) + 's');
+    d.innerHTML = `<div class="ft-move"><div class="ft-shadow"></div><div class="ft-bars"><i class="hp"><b></b><em></em></i><i class="en"><b></b></i></div>
+      <div class="ft-sprite">${A.sprite(u)}</div></div>`;
+    world.appendChild(d);
+  }
+  // HUD portraits (tap for super)
+  $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
+      <span class="ring"><span class="face">${A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
+  document.querySelectorAll('.pt').forEach(p => p.onclick = () => tap(p.dataset.id));
+  document.querySelectorAll('.ft.ally').forEach(f => f.onclick = () => tap(f.id.slice(2)));
+  function tap(id) {
+    const u = U[id];
+    if (u.hp > 0 && u.energy >= 100) { taps.add(id); $('#p_' + id).classList.add('tapped'); }
+    else if (u.hp > 0) toast(`${u.name.split(' ')[0]}'s super charges as they fight (${u.energy}%)`);
+  }
+  $('#tip').textContent = 'When a hero glows, tap them for a SUPER attack!';
+  $('#battle').classList.remove('hidden');
+
+  // ---------- helpers ----------
+  const el = id => document.getElementById('u_' + id);
+  const anim = (node, frames, ms, opt = {}) => skip || !node ? Promise.resolve() : node.animate(frames, { duration: ms / speed, easing: 'ease-out', ...opt }).finished.catch(() => {});
+  const sleep = ms => wait(ms);
+  const stageRect = () => stageEl.getBoundingClientRect();
+  function pos(id, part = 'mid') {
+    const s = stageRect(), r = el(id).querySelector('.ft-sprite').getBoundingClientRect();
+    const y = part === 'feet' ? r.bottom - r.height * .06 : part === 'head' ? r.top + r.height * .2 : r.top + r.height * .55;
+    return { x: r.left - s.left + r.width / 2, y: y - s.top, w: r.width, h: r.height };
+  }
+  function spawn(cls, x, y, html = '') {
+    const d = document.createElement('div'); d.className = 'fx ' + cls; d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = html; fx.appendChild(d); return d;
+  }
+  const kill = (n, p) => p.then(() => n.remove());
+  function setBars(id) {
+    const u = U[id], f = el(id), hp = Math.max(0, 100 * u.hp / u.maxHp);
+    f.querySelector('.hp b').style.width = hp + '%';
+    f.querySelector('.hp em').style.width = Math.min(100, 100 * u.shield / u.maxHp) + '%';
+    f.querySelector('.en b').style.width = u.energy + '%';
+    if (u.side === 'a') {
+      const p = $('#p_' + id); p.style.setProperty('--en', u.energy); p.querySelector('.php b').style.width = hp + '%';
+      p.classList.toggle('ready', u.hp > 0 && u.energy >= 100); p.classList.toggle('dead', u.hp <= 0);
+      f.classList.toggle('ready', u.hp > 0 && u.energy >= 100);
+    }
+  }
+  function number(id, text, cls) {
+    if (skip) return; const p = pos(id, 'head'), n = spawn('num ' + cls, p.x + (Math.random() * 30 - 15), p.y, text);
+    kill(n, anim(n, [{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.25)', opacity: 1, offset: .2 }, { transform: 'translate(-50%,-120%) scale(1)', opacity: 1, offset: .65 }, { transform: 'translate(-50%,-190%) scale(.9)', opacity: 0 }], 1000, { easing: 'cubic-bezier(.2,.8,.3,1)' }));
+  }
+  function sparks(x, y, color, n = 10, spread = 60, size = 7) {
+    if (skip) return;
+    for (let i = 0; i < n; i++) {
+      const p = spawn('spark', x, y); p.style.background = color; p.style.width = p.style.height = (size * (.5 + Math.random())) + 'px';
+      const a = Math.random() * Math.PI * 2, d = spread * (.4 + Math.random() * .8);
+      kill(p, anim(p, [{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d + 18}px)) scale(.1)`, opacity: 0 }], 520 + Math.random() * 300, { easing: 'cubic-bezier(.1,.7,.4,1)' }));
+    }
+  }
+  function ring(x, y, color, size = 120, ms = 500, cls = 'ringfx') {
+    if (skip) return; const r = spawn(cls, x, y); r.style.borderColor = color; r.style.width = r.style.height = size + 'px';
+    return kill(r, anim(r, [{ transform: 'translate(-50%,-50%) scale(.1)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], ms));
+  }
+  function shake(power = 8, ms = 320) {
+    return anim(stageEl, [...Array(6)].map((_, i) => ({ transform: i === 5 ? 'none' : `translate(${(Math.random() * 2 - 1) * power}px, ${(Math.random() * 2 - 1) * power * .6}px)` })), ms);
+  }
+  function flashScreen(color, ms = 380, peak = .5) {
+    if (skip) return; const f = spawn('screenflash', 0, 0); f.style.background = color;
+    kill(f, anim(f, [{ opacity: peak }, { opacity: 0 }], ms));
+  }
+  async function hitFx(h, attacker, kind) {
+    const f = el(h.id), sp = f.querySelector('.ft-sprite'), p = pos(h.id), dir = U[h.id].side === 'a' ? -1 : 1;
+    const col = kind === 'ice' ? '#bfeaff' : kind === 'fire' ? '#ffb04a' : kind === 'shadow' ? '#c08aff' : kind === 'bolt' ? '#fff27a' : h.crit ? '#ffd24a' : '#ff8a6a';
+    sparks(p.x, p.y, col, h.crit ? 16 : 9, h.crit ? 80 : 55);
+    if (!skip) { const sl = spawn('slashfx' + (h.crit ? ' crit' : ''), p.x, p.y); sl.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg'); kill(sl, anim(sl, [{ transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1)', opacity: 1, offset: .4 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1.15)', opacity: 0 }], 300)); }
+    number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+    sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
+    anim(f.querySelector('.ft-move'), [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * (h.crit ? 22 : 12)}px)`, offset: .3 }, { transform: 'translateX(0)' }], 300);
+    if (h.crit) shake(10);
+    setBars(h.id);
+    if (h.dead) die(h.id);
+  }
+  function die(id) {
+    const f = el(id); f.classList.add('dead');
+    const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9);
+    anim(f.querySelector('.ft-sprite'), [{ transform: 'rotate(0) translateY(0)', opacity: 1 }, { transform: `rotate(${U[id].side === 'a' ? -80 : 80}deg) translateY(10px)`, opacity: .35 }], 600, { fill: 'forwards' });
+    if (!skip) { const soul = spawn('soul', p.x, p.y); kill(soul, anim(soul, [{ transform: 'translate(-50%,-50%) scale(.6)', opacity: .9 }, { transform: 'translate(-50%,-260%) scale(1.2)', opacity: 0 }], 1100)); }
+  }
+  async function swing(id, big) {
+    const arm = el(id).querySelector('.arm'); if (!arm) return;
+    await anim(arm, [{ transform: 'rotate(0)' }, { transform: `rotate(${big ? -95 : -70}deg)`, offset: .35 }, { transform: `rotate(${big ? 75 : 55}deg)`, offset: .7 }, { transform: 'rotate(0)' }], big ? 420 : 320);
+  }
+  async function runTo(id, tid) {
+    const a = pos(id, 'feet'), b = pos(tid, 'feet'), dir = U[id].side === 'a' ? 1 : -1;
+    const dx = (b.x - a.x) - dir * b.w * .62, dy = b.y - a.y;
+    const mv = el(id).querySelector('.ft-move'); el(id).style.zIndex = 200;
+    await anim(mv, [{ transform: 'translate(0,0)' }, { transform: `translate(${dx * .5}px, ${dy * .5 - 26}px)`, offset: .5 }, { transform: `translate(${dx}px, ${dy}px)` }], 300, { easing: 'ease-in-out', fill: 'forwards' });
+    return async () => { await anim(mv, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * .5}px, ${dy * .5 - 18}px)`, offset: .5 }, { transform: 'translate(0,0)' }], 280, { easing: 'ease-in-out', fill: 'forwards' }); el(id).style.zIndex = Math.round(U[id]._y); mv.getAnimations().forEach(a => a.cancel()); };
+  }
+  // projectile from a to b; type: arrow | orb | fireball | bolt | wisp
+  async function shoot(fromId, toId, type, color, opts = {}) {
+    if (skip) return;
+    const a = pos(fromId), b = pos(toId), ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    const p = spawn('proj ' + type, a.x, a.y); p.style.setProperty('--c', color); p.style.setProperty('--a', ang + 'deg');
+    if (opts.size) p.style.setProperty('--z', opts.size);
+    const arc = type === 'arrow' ? -30 : type === 'fireball' ? -60 : -14, steps = 12, frames = [];
+    for (let i = 0; i <= steps; i++) { const t = i / steps; frames.push({ left: a.x + (b.x - a.x) * t + 'px', top: a.y + (b.y - a.y) * t + arc * Math.sin(Math.PI * t) + 'px' }); }
+    const trail = setInterval(() => { if (!p.isConnected) return; const r = p.getBoundingClientRect(), s = stageRect(); const t = spawn('trail', r.left - s.left + r.width / 2, r.top - s.top + r.height / 2); t.style.background = color; kill(t, anim(t, [{ opacity: .8, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.2)' }], 300)); }, 30);
+    await anim(p, frames, opts.ms || 360, { easing: 'linear' });
+    clearInterval(trail); p.remove();
+    if (type !== 'arrow') { sparks(b.x, b.y, color, 12, 50); ring(b.x, b.y, color, 90, 380); }
+  }
+  async function banner(u, name) {
+    if (skip) return;
+    const b = spawn('skillbanner ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="bface">${A.sprite(u)}</span><span><small>${u.name}</small><b>${name}</b></span>`);
+    b.style.setProperty('--c', u.color);
+    kill(b, anim(b, [{ transform: `translateX(${u.side === 'a' ? -40 : 40}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1, offset: .18 }, { transform: 'translateX(0)', opacity: 1, offset: .82 }, { transform: `translateX(${u.side === 'a' ? -20 : 20}%)`, opacity: 0 }], 1400));
+  }
+  async function focus(id, on) {
+    if (skip) return;
+    $('#dim').classList.toggle('on', on);
+    el(id).classList.toggle('focus', on);
+    if (on) { const p = pos(id), s = stageRect(); world.style.transformOrigin = `${p.x / s.width * 100}% ${p.y / s.height * 100}%`; }
+    await anim(world, on ? [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }] : [{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], 260, { fill: 'forwards' });
+    if (!on) world.getAnimations().forEach(a => a.cancel());
+  }
+  async function powerUp(id) {
+    if (skip) return;
+    const p = pos(id, 'feet'), u = U[id];
+    const aura = spawn('aura', p.x, p.y); aura.style.setProperty('--c', u.color);
+    kill(aura, anim(aura, [{ transform: 'translate(-50%,-80%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-80%) scale(1.1)', opacity: .95, offset: .4 }, { transform: 'translate(-50%,-80%) scale(1.3)', opacity: 0 }], 800));
+    for (let i = 0; i < 8; i++) { const s = spawn('rise', p.x + (Math.random() * 60 - 30), p.y); s.style.background = u.color; kill(s, anim(s, [{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,-110px)', opacity: 0 }], 600 + Math.random() * 300)); }
+    await anim(el(id).querySelector('.ft-move'), [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-22px) scale(1.12)', offset: .5 }, { transform: 'translateY(0) scale(1)' }], 520);
+  }
+
+  // ---------- skill effects ----------
+  const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
+  async function meteor(t, color = '#ff7a2a') {
+    if (skip) return; const b = pos(t.id), m = spawn('meteor', b.x - 140, -60); m.style.setProperty('--c', color);
+    await anim(m, [{ left: b.x - 160 + 'px', top: '-60px' }, { left: b.x + 'px', top: b.y + 'px' }], 420, { easing: 'ease-in' });
+    m.remove(); ring(b.x, b.y, color, 150, 450); sparks(b.x, b.y, color, 16, 90, 9);
+  }
+  async function lightning(t) {
+    if (skip) return; const b = pos(t.id); let d = `M${b.x} -10`, x = b.x;
+    for (let y = 30; y < b.y; y += 40) { x += Math.random() * 40 - 20; d += ` L${x} ${y}`; } d += ` L${b.x} ${b.y}`;
+    const s = stageRect(), z = spawn('boltsvg', 0, 0, `<svg width="${s.width}" height="${s.height}"><path d="${d}" stroke="#fff" stroke-width="5" fill="none"/><path d="${d}" stroke="#fff27a" stroke-width="12" fill="none" opacity=".45"/></svg>`);
+    flashScreen('#fff8c0', 200, .35);
+    await anim(z, [{ opacity: 1 }, { opacity: .2, offset: .3 }, { opacity: 1, offset: .5 }, { opacity: 0 }], 320); z.remove();
+  }
+  async function iceSpike(t) {
+    if (skip) return; const b = pos(t.id, 'feet'), i = spawn('icespike', b.x, b.y);
+    await anim(i, [{ transform: 'translate(-50%,-100%) scaleY(0)', opacity: 1 }, { transform: 'translate(-50%,-100%) scaleY(1.1)', opacity: 1, offset: .5 }, { transform: 'translate(-50%,-100%) scaleY(1)', opacity: 0 }], 650);
+    i.remove(); sparks(b.x, b.y - 30, '#d8f4ff', 10, 50);
+  }
+  async function playSkill(ev) {
+    const u = U[ev.src], kind = FX_KIND[u.key] || ev.kind;
+    await focus(u.id, true);
+    banner(u, ev.name);
+    await powerUp(u.id);
+    const hits = ev.hits || [];
+    if (ev.kind === 'heal_team') {
+      flashScreen('#fff6c0', 400, .25);
+      await Promise.all(ev.heals.map(async (h, i) => {
+        await sleep(i * 70); if (skip) return; const p = pos(h.id, 'feet');
+        const pil = spawn('pillar', p.x, p.y); kill(pil, anim(pil, [{ transform: 'translate(-50%,-100%) scaleX(0)', opacity: 0 }, { transform: 'translate(-50%,-100%) scaleX(1)', opacity: .9, offset: .3 }, { transform: 'translate(-50%,-100%) scaleX(.2)', opacity: 0 }], 800));
+        for (let k = 0; k < 6; k++) { const s = spawn('plus', p.x + (Math.random() * 50 - 25), p.y - 20, '+'); kill(s, anim(s, [{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,-90px)', opacity: 0 }], 700 + k * 60)); }
+        number(h.id, '+' + h.amt, 'heal'); setBars(h.id);
+      }));
+    } else if (ev.kind === 'shield_team' || ev.kind === 'self_shield') {
+      await Promise.all(ev.shields.map(async (h, i) => {
+        await sleep(i * 70); if (skip) return; const p = pos(h.id), d = spawn('dome', p.x, p.y);
+        kill(d, anim(d, [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .35 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], 1000));
+        number(h.id, '🛡 ' + h.amt, 'shield'); setBars(h.id);
+      }));
+    } else if (ev.kind === 'buff_team') {
+      await Promise.all(ev.shields.map(async (h, i) => {
+        await sleep(i * 70); if (skip) return; const p = pos(h.id, 'feet');
+        ring(p.x, p.y - 10, '#ffb04a', 110, 600);
+        for (let k = 0; k < 4; k++) { const s = spawn('uparrow', p.x + (k * 16 - 24), p.y - 10, '▲'); kill(s, anim(s, [{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,-80px)', opacity: 0 }], 650 + k * 80)); }
+        number(h.id, 'ATK +' + h.buff + '%', 'buff');
+      }));
+    } else if (kind === 'meteor') {
+      flashScreen('#ff7a2a', 400, .25);
+      await Promise.all(hits.map(async (h, i) => { await sleep(i * 120); await meteor(h); await hitFx(h, u, 'fire'); }));
+      shake(12, 400);
+    } else if (kind === 'fireball') {
+      await Promise.all(hits.map(async (h, i) => { await sleep(i * 90); await shoot(u.id, h.id, 'fireball', '#ff8a2a', { size: 1.4 }); await hitFx(h, u, 'fire'); }));
+    } else if (kind === 'breath') {
+      const a = pos(u.id, 'head');
+      for (let k = 0; k < 26 && !skip; k++) {
+        const tgt = hits[k % hits.length]; if (!tgt) break; const b = pos(tgt.id);
+        const f = spawn('flame', a.x - 30, a.y + 10); kill(f, anim(f, [{ left: a.x - 30 + 'px', top: a.y + 10 + 'px', transform: 'translate(-50%,-50%) scale(.4)', opacity: 1 }, { left: b.x + (Math.random() * 40 - 20) + 'px', top: b.y + (Math.random() * 40 - 20) + 'px', transform: 'translate(-50%,-50%) scale(1.6)', opacity: 0 }], 520));
+        await sleep(24);
+      }
+      await Promise.all(hits.map(h => hitFx(h, u, 'fire'))); shake(12, 420);
+    } else if (kind === 'lightning') {
+      for (const h of hits) { await lightning(h); await hitFx(h, u, 'bolt'); }
+      shake(10);
+    } else if (kind === 'ice') {
+      flashScreen('#bfeaff', 500, .3);
+      await Promise.all(hits.map(async (h, i) => { await sleep(i * 100); await iceSpike(h); await hitFx(h, u, 'ice'); el(h.id).classList.add('frozen'); setTimeout(() => el(h.id).classList.remove('frozen'), 2500 / speed); }));
+    } else if (kind === 'sand') {
+      const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
+      const s = stageRect(), wave = spawn('sandwave', U[u.id].side === 'a' ? s.width * .35 : s.width * .65, s.height * .72);
+      swing(u.id, true);
+      await anim(wave, [{ transform: 'translate(-50%,-50%) scaleX(.2)', opacity: 1 }, { transform: `translate(${U[u.id].side === 'a' ? 30 : -130}%,-50%) scaleX(1.6)`, opacity: 0 }], 520);
+      wave.remove();
+      await Promise.all(hits.map(h => hitFx(h, u))); shake(10);
+      if (back) await back();
+    } else if (kind === 'arrowrain') {
+      await Promise.all(hits.map(async (h, i) => {
+        for (let k = 0; k < 4 && !skip; k++) {
+          const b = pos(h.id), ar = spawn('proj arrow', b.x - 60 + k * 14, -30); ar.style.setProperty('--c', '#3ac8c0'); ar.style.setProperty('--a', '62deg');
+          kill(ar, anim(ar, [{ left: b.x - 80 + k * 14 + 'px', top: '-30px' }, { left: b.x - 10 + k * 8 + 'px', top: b.y + 'px' }], 300, { delay: (i * 60 + k * 70) / speed, easing: 'ease-in' }));
+        }
+        await sleep(380 + i * 60); await hitFx(h, u);
+      }));
+    } else if (kind === 'bigarrow') {
+      for (const h of hits) { await shoot(u.id, h.id, 'arrow', '#9fffb0', { size: 2.2, ms: 260 }); await hitFx(h, u); }
+      shake(8);
+    } else if (kind === 'shadowstep' && hits[0]) {
+      const h = hits[0], f = el(u.id);
+      await anim(f.querySelector('.ft-sprite'), [{ opacity: 1, filter: 'none' }, { opacity: 0, filter: 'blur(4px) brightness(0)' }], 200, { fill: 'forwards' });
+      const back = await runTo(u.id, h.id);
+      await anim(f.querySelector('.ft-sprite'), [{ opacity: 0 }, { opacity: 1 }], 140, { fill: 'forwards' });
+      swing(u.id, true);
+      if (!skip) { const p = pos(h.id); for (const r of [45, -45]) { const x = spawn('slashfx big', p.x, p.y); x.style.setProperty('--r', r + 'deg'); x.style.background = 'linear-gradient(90deg,transparent,#c08aff,#fff,#c08aff,transparent)'; kill(x, anim(x, [{ transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1.3)', opacity: 0 }], 380)); } }
+      await sleep(120); await hitFx(h, u, 'shadow');
+      await back(); f.querySelector('.ft-sprite').getAnimations().forEach(a => a.cancel());
+    } else if (kind === 'quake') {
+      const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
+      await swing(u.id, true);
+      const p = pos(u.id, 'feet'); ring(p.x, p.y, '#c8a060', 320, 600, 'ringfx ground');
+      shake(16, 500);
+      await Promise.all(hits.map(h => hitFx(h, u)));
+      if (back) await back();
+    } else {   // generic: lunge or projectile burst
+      for (const h of hits) {
+        if (isRanged(u)) { await shoot(u.id, h.id, 'orb', u.color, { size: 1.8 }); }
+        else { const back = await runTo(u.id, h.id); await swing(u.id, true); await hitFx(h, u); await back(); continue; }
+        await hitFx(h, u);
+      }
+    }
+    await sleep(250);
+    await focus(u.id, false);
+  }
+
+  async function playAttack(ev) {
+    const u = U[ev.src], h = ev.hits && ev.hits[0];
+    if (!h) return;
+    el(u.id).classList.add('act');
+    if (isRanged(u)) {
+      const type = u.role === 'archer' ? 'arrow' : u.key === 'imp' ? 'fireball' : u.key === 'wraith' ? 'wisp' : 'orb';
+      const col = u.role === 'archer' ? '#f0e6c0' : u.key === 'shaman' ? '#7aff9a' : u.key === 'imp' ? '#ff8a2a' : u.key === 'wraith' ? '#9af0ff' : u.role === 'healer' ? '#ffe27a' : u.color;
+      anim(el(u.id).querySelector('.ft-sprite'), [{ transform: 'translateX(0)' }, { transform: `translateX(${u.side === 'a' ? -6 : 6}px)`, offset: .4 }, { transform: 'translateX(0)' }], 250);
+      swing(u.id);
+      await shoot(u.id, h.id, type, col);
+      await hitFx(h, u);
+    } else {
+      const back = await runTo(u.id, h.id);
+      await swing(u.id, u.key === 'troll' || u.key === 'drake');
+      await hitFx(h, u);
+      await sleep(80);
+      await back();
+    }
+    el(u.id).classList.remove('act');
+  }
+
+  // ---------- main loop ----------
+  st.units.forEach(u => setBars(u.id));
+  await sleep(500);
+  while (!st.over) {
+    const ready = st.units.filter(u => u.side === 'a' && u.hp > 0 && u.energy >= 100 && (auto || skip || taps.has(u.id)));
+    for (const u of ready) {
+      taps.delete(u.id); $('#p_' + u.id).classList.remove('tapped');
+      const at = st.step, ev = E.cast(st, u);
+      if (ev) { casts.push({ at, unit: u.id }); await playSkill(ev); setBars(u.id); }
+      if (st.over) break;
+    }
+    if (st.over) break;
+    const ev = E.step(st, false);
+    if (ev) { if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src); }
+    await sleep(60);
+  }
+  // victory / defeat pose
+  if (!skip) {
+    const winners = st.units.filter(u => u.side === (st.win ? 'a' : 'e') && u.hp > 0);
+    winners.forEach((u, i) => anim(el(u.id).querySelector('.ft-move'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-16px)' }, { transform: 'translateY(0)' }], 900, { delay: i * 80 }));
+    const t = spawn('endtitle ' + (st.win ? 'win' : 'lose'), stageRect().width / 2, stageRect().height * .38, st.win ? 'VICTORY' : 'DEFEAT');
+    await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], 1300);
+    t.remove();
+  }
+  $('#battle').classList.add('hidden');
+  fx.innerHTML = '';
+  return casts;
+}
