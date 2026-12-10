@@ -147,7 +147,27 @@ function heroCard(h, extra = '') {
 function heroes() {
   $('#view').innerHTML = `<h2>Heroes (${S.heroes.length})</h2><div class="grid">${S.heroes.map(h => heroCard(h) +
     `<button class="btn small lvl" data-key="${h.key}" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button></div>`).join('')}</div>`;
-  document.querySelectorAll('.lvl').forEach(b => b.onclick = async () => { try { await api('levelup', { key: b.dataset.key }); heroes(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll('.lvl').forEach(b => b.onclick = async e => { e.stopPropagation(); try { await api('levelup', { key: b.dataset.key }); heroes(); } catch (err) { toast(err.message); } });
+  document.querySelectorAll('#view .hero').forEach(c => c.onclick = () => heroProfile(c.dataset.key));
+}
+// Big hero profile, like Hero Wars: painted art, stats, skill, level up in place.
+function heroProfile(key) {
+  const h = S.heroes.find(x => x.key === key); if (!h) return;
+  const art = window.RovArt && RovArt.has(key) ? RovArt.art(key) : `<div class="av" style="background:${h.color};width:140px;height:140px;font-size:64px">${h.glyph}</div>`;
+  $('#modalCard').innerHTML = `<div class="profile" style="--c:${h.color}">
+      <div class="pf-art">${art}</div>
+      <div class="pf-info"><div class="pf-rar rar-${h.rarity}">${h.rarity} · ${h.role}</div><h3>${h.name}</h3><div class="stars">${stars(h.stars)}</div>
+        <div class="pf-lv">Level <b>${h.level}</b></div>
+        <div class="pf-stats"><span>HP<b>${fmt(h.hp)}</b></span><span>Attack<b>${fmt(h.atk)}</b></span><span>Armor<b>${h.armor}</b></span><span>Power<b>${fmt(h.power)}</b></span></div>
+        <div class="skill"><b>${h.skill.name}</b> — ${h.skill.desc}</div>
+        <div class="row"><button class="btn gold" id="pfLvl" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button><button class="btn" id="mOk">Close</button></div></div></div>`;
+  $('#modal').classList.remove('hidden');
+  $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); heroes(); };
+  $('#pfLvl').onclick = async () => {
+    try { await api('levelup', { key }); window.Sfx && Sfx.win(); heroProfile(key);
+      const a = document.querySelector('.pf-art'); a && a.animate([{ filter: 'brightness(2.2)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], 600);
+    } catch (e) { toast(e.message); }
+  };
 }
 
 // ---------- team ----------

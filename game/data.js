@@ -41,13 +41,13 @@ const ENEMIES = {
 const CHAPTERS = [
   { name: 'Whisperwood Edge', stages: [
     ['goblin', 'goblin'], ['goblin', 'wolf', 'goblin'], ['wolf', 'wolf', 'shaman'],
-    ['goblin', 'skeleton', 'goblin', 'shaman'], ['wolf', 'troll', 'wolf'] ] },
+    ['goblin', 'skeleton', 'goblin', 'shaman'], ['troll@boss', 'wolf'] ] },
   { name: 'Emberfall Pass', stages: [
-    ['imp', 'imp', 'goblin'], ['skeleton', 'imp', 'shaman', 'imp'], ['troll', 'imp', 'imp', 'wolf'],
-    ['wraith', 'skeleton', 'imp', 'shaman'], ['troll', 'imp', 'drake'] ] },
+    ['imp', 'imp', 'goblin'], ['skeleton', 'imp', 'shaman'], ['troll', 'imp', 'wolf'],
+    ['wraith', 'skeleton', 'imp', 'shaman'], ['drake@boss', 'imp', 'imp'] ] },
   { name: 'Hollow Crown Keep', stages: [
-    ['wraith', 'wraith', 'skeleton'], ['skeleton', 'skeleton', 'wraith', 'shaman', 'imp'], ['troll', 'troll', 'wraith', 'shaman'],
-    ['drake', 'wraith', 'wraith', 'shaman'], ['drake', 'troll', 'wraith', 'wraith', 'shaman'] ] },
+    ['wraith', 'skeleton', 'imp'], ['skeleton', 'wraith', 'shaman', 'imp'], ['troll', 'wraith', 'shaman'],
+    ['troll', 'wraith', 'shaman', 'skeleton'], ['wraith@boss', 'troll', 'shaman'] ] },
 ];
 
 function stageInfo(index) {
@@ -58,7 +58,7 @@ function stageInfo(index) {
   const local = index % total;
   const ch = Math.floor(local / per);
   const st = local % per;
-  const level = 1 + index * 2;
+  const level = Math.round(1 + index * 0.85);
   return {
     index,
     chapter: ch + 1 + loop * CHAPTERS.length,
@@ -67,7 +67,7 @@ function stageInfo(index) {
     enemies: CHAPTERS[ch].stages[st],
     level,
     boss: st === per - 1,
-    rewards: { gold: 300 + index * 110, xp: 60 + index * 25, gems: st === per - 1 ? 100 : 30 },
+    rewards: { gold: Math.round((300 + index * 110) * 1.5), xp: 60 + index * 25, gems: st === per - 1 ? 100 : 30 },
   };
 }
 

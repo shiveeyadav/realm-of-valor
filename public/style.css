@@ -208,3 +208,44 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
   .btop .bctrl{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;gap:4px}
   .btop .btn.small{padding:5px 8px;font-size:11px}
 }
+
+/* chapter boss */
+.bossbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(560px,80%);z-index:40;text-align:center;pointer-events:none}
+.bossbar span{display:block;font:800 15px Cinzel,serif;color:#ffe2a0;text-shadow:0 2px 0 #000,0 0 12px #c0402a;letter-spacing:.5px}
+.bossbar i{display:block;height:12px;margin-top:3px;border-radius:7px;background:#2a0f12;border:2px solid #000;box-shadow:0 0 0 1px #c09040;overflow:hidden}
+.bossbar b{display:block;height:100%;width:100%;background:linear-gradient(#ff6a4a,#b81e1e);transition:width .35s}
+.ft.boss .ft-sprite img.art{filter:drop-shadow(0 0 14px #ff5a2a99) drop-shadow(0 4px 2px #0008)}
+.ft.boss .ft-bars{display:none}
+@media (max-width:560px){.bossbar{top:6px}.bossbar span{font-size:12px}}
+
+/* super attack cut-in */
+.cutin{position:absolute;inset:0;z-index:60;pointer-events:none;overflow:hidden}
+.cutin .cbg{position:absolute;left:0;right:0;top:22%;height:46%;transform-origin:50% 50%;
+  background:linear-gradient(100deg,#0000 0,color-mix(in srgb,var(--c) 70%,#000) 18%,color-mix(in srgb,var(--c) 85%,#fff) 50%,color-mix(in srgb,var(--c) 70%,#000) 82%,#0000 100%);
+  box-shadow:0 0 0 3px #fff3,0 0 40px var(--c);opacity:.92}
+.cutin .cbg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(100deg,#fff2 0 3px,#0000 3px 22px);mix-blend-mode:overlay}
+.cutin .cart{position:absolute;bottom:20%;height:64%;aspect-ratio:1;display:block}
+.cutin.l .cart{left:6%}.cutin.r .cart{right:6%}
+.cutin .cart img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 0 #0007) drop-shadow(0 0 18px #fff8)}
+.cutin .ctxt{position:absolute;top:36%;display:flex;flex-direction:column;color:#fff;text-shadow:0 3px 0 #000,0 0 14px #000}
+.cutin.l .ctxt{right:8%;text-align:right}.cutin.r .ctxt{left:8%}
+.cutin .ctxt small{font:700 14px Nunito,sans-serif;opacity:.9}
+.cutin .ctxt b{font:800 clamp(24px,4.4vw,46px)/1 Cinzel,serif;letter-spacing:1px}
+@media (prefers-reduced-motion:reduce){.cutin .cbg::after{display:none}}
+
+/* hero profile */
+.profile{display:grid;grid-template-columns:minmax(160px,1fr) 1.2fr;gap:18px;align-items:center;text-align:left;min-width:min(640px,86vw)}
+.pf-art{position:relative;border-radius:16px;padding:8px;background:radial-gradient(circle at 50% 60%,color-mix(in srgb,var(--c) 55%,#fff0) 0,#0000 70%)}
+.pf-art img.art{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 4px #0009)}
+.pf-info h3{margin:2px 0 4px;font:800 26px Cinzel,serif}
+.pf-rar{font-size:12px;text-transform:capitalize;opacity:.9}
+.pf-lv{margin:8px 0;font-size:15px}.pf-lv b{font-size:22px}
+.pf-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:10px 0}
+.pf-stats span{display:flex;justify-content:space-between;background:#ffffff0d;border-radius:8px;padding:6px 10px;font-size:13px}
+.pf-stats b{font-size:15px}
+.profile .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+#view .hero{cursor:pointer}
+@media (max-width:560px){.profile{grid-template-columns:1fr;min-width:0}.pf-art{max-width:220px;margin:0 auto}}
+
+.modal-card:has(.profile){max-width:min(760px,94vw);width:auto}
+.fxl .fx.cutin{left:0!important;top:0!important;right:0;bottom:0;width:100%;height:100%;transform:none}

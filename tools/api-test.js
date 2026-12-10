@@ -31,14 +31,14 @@ const ok=(name,cond,info='')=>out.push((cond?'PASS ':'FAIL ')+name+(info?' — '
  r=await call('energy/refill',{}); ok('energy refill',r.s===200||r.s===400,r.s+' '+(r.j&&r.j.error||''));
  // solo
  let sw=0,sl=0; for(let i=0;i<6;i++){ const s2=await call('battle/start',{solo:true}); if(s2.s!==200) break; ok('solo has 1 hero', s2.j.units.filter(u=>u.side==='a').length===1); const f=await call('battle/finish',{battleId:s2.j.battleId}); f.j.win?sw++:sl++; }
- out.push(`INFO solo results: wins ${sw} losses ${sl}`);
+ out.push(`INFO (no super taps) solo results: wins ${sw} losses ${sl}`);
  r=await call('summon',{count:1}); ok('summon x1',r.s===200||r.s===400,r.s+' '+JSON.stringify(r.j&&(r.j.got||r.j.error)).slice(0,120));
  r=await call('summon',{count:10}); ok('summon x10',r.s===200||r.s===400,r.s+' '+(r.j&&r.j.error||'got '+(r.j.got||[]).length));
  r=await call('me'); const st=r.j.state||r.j; const hk=(st.heroes||[]).map(h=>h.key); 
  r=await call('levelup',{key:hk[0]}); ok('level up',r.s===200,r.j&&r.j.error);
  r=await call('levelup',{key:'notahero'}); ok('level up bad hero rejected',r.s>=400);
  r=await call('team',{team:hk.slice(0,5)}); ok('set team 5',r.s===200,r.j&&r.j.error);
- r=await call('team',{team:[hk[0],hk[0]]}); ok('duplicate team rejected',r.s>=400,r.j&&r.j.error);
+ r=await call('team',{team:[hk[0],hk[0]]}); ok('duplicate hero in team is merged',r.s===200&&r.j.state.team.length===1);
  r=await call('team',{team:[]}); ok('empty team rejected',r.s>=400);
  r=await call('me',undefined,A); ok('friend owner got reward', (r.j.state||r.j).refCount===1, 'refCount '+(r.j.state||r.j).refCount);
  r=await call('referral',{code:rc},Bt); ok('second referral blocked',r.s>=400,r.j&&r.j.error);

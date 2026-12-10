@@ -26,12 +26,16 @@ async function playBattle(start) {
     d.className = 'ft ' + (u.side === 'a' ? 'ally' : 'foe');
     d.id = 'u_' + u.id;
     d.style.left = u._x + '%'; d.style.top = u._y + '%'; d.style.zIndex = Math.round(u._y);
-    d.style.setProperty('--s', A.SIZE[u.key] || 1);
+    d.style.setProperty('--s', (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : 1)); if (u.boss) d.classList.add('boss');
     d.style.setProperty('--d', (Math.random() * 1.2).toFixed(2) + 's');
     d.innerHTML = `<div class="ft-move"><div class="ft-shadow"></div><div class="ft-bars"><i class="hp"><b></b><em></em></i><i class="en"><b></b></i></div>
       <div class="ft-sprite">${A.sprite(u)}</div></div>`;
     world.appendChild(d);
   }
+  // Chapter boss: name + big health bar across the top
+  const boss = st.units.find(u => u.boss);
+  document.getElementById('bossBar')?.remove();
+  if (boss) { stageEl.insertAdjacentHTML('beforeend', `<div id="bossBar" class="bossbar"><span>${boss.name}</span><i><b></b></i></div>`); }
   // HUD portraits (tap for super)
   $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
       <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
@@ -43,6 +47,7 @@ async function playBattle(start) {
     else if (u.hp > 0) toast(`${u.name.split(' ')[0]}'s super charges as they fight (${u.energy}%)`);
   }
   $('#tip').textContent = 'Move your hero with Back / Forward. Press SUPER when the energy bar is full.';
+  if (window.Sfx) { Sfx.unlock(); $('#muteBtn').textContent = Sfx.muted ? '🔇' : '🔊'; $('#muteBtn').onclick = () => { $('#muteBtn').textContent = Sfx.toggle() ? '🔇' : '🔊'; }; }
   // Solo / lead-hero controls: move the hero along the field and fire its super attack.
   const leadOf = () => st.units.find(u => u.side === 'a' && u.hp > 0);
   function nudge(dx) {
@@ -74,6 +79,7 @@ async function playBattle(start) {
     f.querySelector('.hp b').style.width = hp + '%';
     f.querySelector('.hp em').style.width = Math.min(100, 100 * u.shield / u.maxHp) + '%';
     f.querySelector('.en b').style.width = u.energy + '%';
+    if (u.boss) { const bb = document.querySelector('#bossBar b'); if (bb) bb.style.width = hp + '%'; }
     if (u.side === 'a') {
       const p = $('#p_' + id); p.style.setProperty('--en', u.energy); p.querySelector('.php b').style.width = hp + '%';
       p.classList.toggle('ready', u.hp > 0 && u.energy >= 100); p.classList.toggle('dead', u.hp <= 0);
@@ -109,6 +115,7 @@ async function playBattle(start) {
     sparks(p.x, p.y, col, h.crit ? 16 : 9, h.crit ? 80 : 55);
     if (!skip) { const sl = spawn('slashfx' + (h.crit ? ' crit' : ''), p.x, p.y); sl.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg'); kill(sl, anim(sl, [{ transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1)', opacity: 1, offset: .4 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1.15)', opacity: 0 }], 300)); }
     number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+    const sx = (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}); h.crit ? sx.crit() : sx.hit();
     sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
     anim(f.querySelector('.ft-move'), [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * (h.crit ? 22 : 12)}px)`, offset: .3 }, { transform: 'translateX(0)' }], 300);
     if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); }
@@ -116,7 +123,7 @@ async function playBattle(start) {
     if (h.dead) die(h.id);
   }
   function die(id) {
-    const f = el(id); f.classList.add('dead');
+    const f = el(id); f.classList.add('dead'); (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).death();
     const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9); ring(p.x, p.y, '#d8c8a0', 130, 700);
     anim(f.querySelector('.ft-sprite'), [{ transform: 'rotate(0) translateY(0)', opacity: 1 }, { transform: `rotate(${U[id].side === 'a' ? -80 : 80}deg) translateY(10px)`, opacity: .35 }], 600, { fill: 'forwards' });
     if (!skip) { const soul = spawn('soul', p.x, p.y); kill(soul, anim(soul, [{ transform: 'translate(-50%,-50%) scale(.6)', opacity: .9 }, { transform: 'translate(-50%,-260%) scale(1.2)', opacity: 0 }], 1100)); }
@@ -147,6 +154,17 @@ async function playBattle(start) {
   }
   async function banner(u, name) {
     if (skip) return;
+    (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).super();
+    if (A.has && A.has(u.key)) {
+      const c = spawn('cutin ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="cbg"></span><span class="cart">${A.art(u.key)}</span><span class="ctxt"><small>${u.name}</small><b>${name}</b></span>`);
+      c.style.setProperty('--c', u.color);
+      const dx = u.side === 'a' ? -1 : 1;
+      anim(c.querySelector('.cart'), [{ transform: `translateX(${dx * 60}%) scale(.9)`, opacity: 0 }, { transform: 'translateX(0) scale(1)', opacity: 1, offset: .2 }, { transform: `translateX(${-dx * 6}%) scale(1.04)`, opacity: 1, offset: .8 }, { transform: `translateX(${-dx * 40}%) scale(1.06)`, opacity: 0 }], 1150);
+      anim(c.querySelector('.cbg'), [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)', offset: .15 }, { transform: 'scaleY(1)', offset: .85 }, { transform: 'scaleY(0)' }], 1150);
+      kill(c, anim(c.querySelector('.ctxt'), [{ opacity: 0, transform: `translateX(${-dx * 30}px)` }, { opacity: 1, transform: 'translateX(0)', offset: .25 }, { opacity: 1, offset: .8 }, { opacity: 0 }], 1150));
+      await sleep(Math.round(700 / speed));
+      return;
+    }
     const b = spawn('skillbanner ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="bface">${A.sprite(u)}</span><span><small>${u.name}</small><b>${name}</b></span>`);
     b.style.setProperty('--c', u.color);
     kill(b, anim(b, [{ transform: `translateX(${u.side === 'a' ? -40 : 40}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1, offset: .18 }, { transform: 'translateX(0)', opacity: 1, offset: .82 }, { transform: `translateX(${u.side === 'a' ? -20 : 20}%)`, opacity: 0 }], 1400));
@@ -193,7 +211,7 @@ async function playBattle(start) {
     banner(u, ev.name);
     await powerUp(u.id);
     const hits = ev.hits || [];
-    if (ev.kind === 'heal_team') {
+    if (ev.kind === 'heal_team') { (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).heal();
       flashScreen('#fff6c0', 400, .25);
       await Promise.all(ev.heals.map(async (h, i) => {
         await sleep(i * 70); if (skip) return; const p = pos(h.id, 'feet');
@@ -284,7 +302,7 @@ async function playBattle(start) {
     const u = U[ev.src], h = ev.hits && ev.hits[0];
     if (!h) return;
     el(u.id).classList.add('act');
-    if (isRanged(u)) {
+    if (isRanged(u)) { (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).shoot();
       const type = u.role === 'archer' ? 'arrow' : u.key === 'imp' ? 'fireball' : u.key === 'wraith' ? 'wisp' : 'orb';
       const col = u.role === 'archer' ? '#f0e6c0' : u.key === 'shaman' ? '#7aff9a' : u.key === 'imp' ? '#ff8a2a' : u.key === 'wraith' ? '#9af0ff' : u.role === 'healer' ? '#ffe27a' : u.color;
       anim(el(u.id).querySelector('.ft-sprite'), [{ transform: 'translateX(0)' }, { transform: `translateX(${u.side === 'a' ? -6 : 6}px)`, offset: .4 }, { transform: 'translateX(0)' }], 250);
@@ -323,6 +341,7 @@ async function playBattle(start) {
   if (!skip) {
     const winners = st.units.filter(u => u.side === (st.win ? 'a' : 'e') && u.hp > 0);
     winners.forEach((u, i) => anim(el(u.id).querySelector('.ft-move'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-16px)' }, { transform: 'translateY(0)' }], 900, { delay: i * 80 }));
+    (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}})[st.win ? 'win' : 'lose']();
     const t = spawn('endtitle ' + (st.win ? 'win' : 'lose'), stageRect().width / 2, stageRect().height * .38, st.win ? 'VICTORY' : 'DEFEAT');
     await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], 1300);
     t.remove();

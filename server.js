@@ -132,8 +132,8 @@ function publicState(p) {
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
-    next: { ...s, enemies: s.enemies.map(k => ({ key: k, name: ENEMIES[k].name, glyph: ENEMIES[k].glyph, color: ENEMIES[k].color })),
-      enemyPower: s.enemies.reduce((t, k) => t + power(enemyStats(k, s.level)), 0) },
+    next: { ...s, enemies: s.enemies.map(k0 => { const [k, tag] = k0.split('@'); return { key: k, boss: tag === 'boss', name: (tag === 'boss' ? 'Chieftain ' : '') + ENEMIES[k].name, glyph: ENEMIES[k].glyph, color: ENEMIES[k].color }; }),
+      enemyPower: buildUnits([], s.enemies.map(k => ({ key: k, level: s.level }))).reduce((t, u) => t + power({ hp: u.maxHp, atk: u.atk, armor: u.armor }), 0) },
   };
 }
 
@@ -233,7 +233,9 @@ app.post('/api/battle/start', auth, (req, res) => {
   const s = stageInfo(p.stage);
   // Solo mode: only the lead hero goes into the fight, and fights every enemy alone.
   const solo = req.body && req.body.solo === true;
-  const team = (solo ? p.team.slice(0, 1) : p.team).map(k => ({ key: k, ...p.heroes[k], ...(solo ? { solo: true } : {}) }));
+  // Solo: the strongest hero in the team steps up alone.
+  const strongest = () => [...p.team].sort((a, b) => power(heroStats(b, p.heroes[b].level, p.heroes[b].stars)) - power(heroStats(a, p.heroes[a].level, p.heroes[a].stars)))[0];
+  const team = (solo ? [strongest()] : p.team).map(k => ({ key: k, ...p.heroes[k], ...(solo ? { solo: true } : {}) }));
   const units = buildUnits(team, s.enemies.map(k => ({ key: k, level: s.level })));
   const seed = crypto.randomInt(1, 2 ** 31);
   const id = crypto.randomBytes(12).toString('hex');

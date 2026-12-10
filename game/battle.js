@@ -9,7 +9,7 @@ function heroStats(key, level, stars) {
 }
 function enemyStats(key, level) {
   const b = ENEMIES[key];
-  const m = 1 + 0.11 * (level - 1);
+  const m = 1 + 0.085 * (level - 1);
   return { hp: Math.round(b.hp * m), atk: Math.round(b.atk * m), armor: Math.round(b.armor * (1 + 0.04 * (level - 1))), speed: b.speed };
 }
 function power(st) { return Math.round(st.hp / 4 + st.atk * 3 + st.armor * 2); }
@@ -27,7 +27,13 @@ function buildUnits(team, enemies) {
     ...team.map((h, i) => { const st = heroStats(h.key, h.level, h.stars);
       if (h.solo) { st.hp = Math.round(st.hp * SOLO.hp); st.atk = Math.round(st.atk * SOLO.atk); }
       return unit('a', i, h.key, HEROES[h.key], st); }),
-    ...enemies.map((e, i) => unit('e', i, e.key, ENEMIES[e.key], enemyStats(e.key, e.level))),
+    ...enemies.map((e, i) => {
+      const [key, tag] = String(e.key).split('@'); const st = enemyStats(key, e.level);
+      if (tag !== 'boss') return unit('e', i, key, ENEMIES[key], st);
+      // Chapter boss: one big champion with a top health bar.
+      st.hp = Math.round(st.hp * Number(process.env.BHP || 2.2)); st.atk = Math.round(st.atk * Number(process.env.BATK || 0.9)); st.armor = Math.round(st.armor * 1.2);
+      const u = unit('e', i, key, ENEMIES[key], st); u.boss = true; u.name = 'Chieftain ' + u.name; return u;
+    }),
   ];
 }
 
