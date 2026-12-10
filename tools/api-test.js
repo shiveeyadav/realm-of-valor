@@ -42,6 +42,13 @@ const ok=(name,cond,info='')=>out.push((cond?'PASS ':'FAIL ')+name+(info?' — '
  r=await call('team',{team:[]}); ok('empty team rejected',r.s>=400);
  r=await call('me',undefined,A); ok('friend owner got reward', (r.j.state||r.j).refCount===1, 'refCount '+(r.j.state||r.j).refCount);
  r=await call('referral',{code:rc},Bt); ok('second referral blocked',r.s>=400,r.j&&r.j.error);
+ r=await call('me'); let qv=(r.j.state||r.j).quests; ok('quests tracked', qv.list.find(x=>x.id==='fight5').have>=5 && qv.list.find(x=>x.id==='summon1').have>=1, JSON.stringify(qv.list.map(x=>x.id+':'+x.have+'/'+x.goal)));
+ r=await call('quests/claim',{id:'fight5'}); ok('claim finished quest',r.s===200,JSON.stringify(r.j.reward||r.j.error));
+ r=await call('quests/claim',{id:'fight5'}); ok('claim twice blocked',r.s>=400,r.j.error);
+ r=await call('quests/claim',{id:'all'}); ok('bonus blocked until all done',r.s>=400,r.j.error);
+ r=await call('quests/claim',{id:'nope'}); ok('unknown quest rejected',r.s>=400);
+ r=await call('login-reward',{}); ok('login day 1',r.s===200&&r.j.day===0,JSON.stringify(r.j.reward));
+ r=await call('login-reward',{}); ok('login twice blocked',r.s>=400,r.j.error);
  r=await call('leaderboard'); ok('leaderboard',r.s===200,JSON.stringify(r.j).slice(0,100));
  r=await call('me',undefined,'badtoken'); ok('bad token rejected',r.s===401);
  console.log(out.join('\n')); process.exit(0);

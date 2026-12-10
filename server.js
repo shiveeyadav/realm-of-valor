@@ -106,6 +106,40 @@ function idlePending(p) {
   return { hours: +hrs.toFixed(2), gold: Math.floor(r.goldPerHour * hrs), gems: Math.floor(r.gemsPerHour * hrs), cap: IDLE_CAP_H };
 }
 function levelCost(level) { return Math.round(70 * Math.pow(level, 1.5)); }
+// ---------- daily quests + 7-day login calendar (Hero Wars style) ----------
+const QUESTS = [
+  { id: 'fight5', name: 'Fight 5 battles', goal: 5, track: 'battles', reward: { gold: 800, gems: 20 } },
+  { id: 'win3', name: 'Win 3 battles', goal: 3, track: 'wins', reward: { gold: 1500, gems: 40 } },
+  { id: 'super5', name: 'Use 5 super attacks', goal: 5, track: 'supers', reward: { gems: 30, energy: 12 } },
+  { id: 'level2', name: 'Level up heroes 2 times', goal: 2, track: 'levelups', reward: { gold: 600, gems: 20 } },
+  { id: 'summon1', name: 'Summon a hero', goal: 1, track: 'summons', reward: { gems: 50 } },
+];
+const QUEST_BONUS = { gems: 100, energy: 30 };
+const LOGIN_REWARDS = [{ gold: 1000 }, { gems: 50 }, { energy: 30 }, { gold: 2500 }, { gems: 100 }, { energy: 60 }, { gems: 300 }];
+const today = () => new Date().toISOString().slice(0, 10);
+function quests(p) {
+  if (!p.quests || p.quests.day !== today()) p.quests = { day: today(), prog: {}, claimed: [] };
+  return p.quests;
+}
+function track(p, key, n = 1) { const q = quests(p); q.prog[key] = (q.prog[key] || 0) + n; }
+function give(p, r) {
+  p.gold += r.gold || 0; p.gems += r.gems || 0;
+  if (r.energy) { syncEnergy(p); p.energy = Math.min(ENERGY_MAX * 3, p.energy + r.energy); }
+}
+function questView(p) {
+  const q = quests(p);
+  const list = QUESTS.map(x => ({ id: x.id, name: x.name, goal: x.goal, have: Math.min(x.goal, q.prog[x.track] || 0), reward: x.reward, claimed: q.claimed.includes(x.id) }));
+  const allDone = list.every(x => x.claimed);
+  return { list, bonus: QUEST_BONUS, bonusReady: allDone && !q.claimed.includes('all'), bonusClaimed: q.claimed.includes('all') };
+}
+function loginView(p) {
+  const l = p.login || { day: -1, last: null };
+  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const claimedToday = l.last === today();
+  const next = claimedToday ? l.day : (l.last === y ? (l.day + 1) % 7 : 0);
+  return { rewards: LOGIN_REWARDS, day: next, claimedToday };
+}
+
 function syncEnergy(p) {
   if (p.energy === undefined) { p.energy = ENERGY_MAX; p.energyAt = now(); }
   if (p.energy >= ENERGY_MAX) { p.energyAt = now(); return; }
@@ -132,6 +166,7 @@ function publicState(p) {
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
+    quests: questView(p), login: loginView(p),
     next: { ...s, enemies: s.enemies.map(k0 => { const [k, tag] = k0.split('@'); return { key: k, boss: tag === 'boss', name: (tag === 'boss' ? 'Chieftain ' : '') + ENEMIES[k].name, glyph: ENEMIES[k].glyph, color: ENEMIES[k].color }; }),
       enemyPower: buildUnits([], s.enemies.map(k => ({ key: k, level: s.level }))).reduce((t, u) => t + power({ hp: u.maxHp, atk: u.atk, armor: u.armor }), 0) },
   };
@@ -252,6 +287,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   const casts = Array.isArray(req.body.casts)
     ? req.body.casts.filter(c => c && Number.isInteger(c.at) && /^a[0-4]$/.test(c.unit)).slice(0, 200) : null;
   const result = simulate(b.team, b.enemies, b.seed, casts || []);
+  track(p, 'battles'); if (result.win) track(p, 'wins'); if (casts && casts.length) track(p, 'supers', Math.min(casts.length, 20));
   const s = stageInfo(b.stageIndex);
   p.battles++;
   let rewards;
@@ -280,7 +316,7 @@ app.post('/api/levelup', auth, (req, res) => {
   if (h.level >= cap) return res.status(400).json({ error: `Level cap is ${cap}. Clear more stages to raise it.` });
   const cost = levelCost(h.level);
   if (p.gold < cost) return res.status(400).json({ error: `You need ${cost} gold.` });
-  p.gold -= cost; h.level++; save();
+  p.gold -= cost; h.level++; track(p, 'levelups'); save();
   res.json({ state: publicState(p) });
 });
 
@@ -310,6 +346,7 @@ app.post('/api/summon', auth, (req, res) => {
     const b = HEROES[key];
     got.push({ key, name: b.name, glyph: b.glyph, color: b.color, rarity: b.rarity, isNew, stars: p.heroes[key].stars, refund });
   }
+  track(p, 'summons', count);
   save();
   res.json({ got, state: publicState(p) });
 });
@@ -319,6 +356,27 @@ app.post('/api/idle', auth, (req, res) => {
   if (pend.gold <= 0) return res.status(400).json({ error: 'Nothing to collect yet.' });
   p.gold += pend.gold; p.gems += pend.gems; p.idleFrom = now(); save();
   res.json({ collected: pend, state: publicState(p) });
+});
+
+app.post('/api/quests/claim', auth, (req, res) => {
+  const p = req.player, q = quests(p), id = String(req.body.id || '');
+  if (id === 'all') {
+    if (!questView(p).bonusReady) return res.status(400).json({ error: 'Finish and claim every quest first.' });
+    q.claimed.push('all'); give(p, QUEST_BONUS); save(); return res.json({ reward: QUEST_BONUS, state: publicState(p) });
+  }
+  const x = QUESTS.find(z => z.id === id);
+  if (!x) return res.status(400).json({ error: 'Unknown quest.' });
+  if (q.claimed.includes(id)) return res.status(400).json({ error: 'Already claimed today.' });
+  if ((q.prog[x.track] || 0) < x.goal) return res.status(400).json({ error: 'Not finished yet.' });
+  q.claimed.push(id); give(p, x.reward); save();
+  res.json({ reward: x.reward, state: publicState(p) });
+});
+
+app.post('/api/login-reward', auth, (req, res) => {
+  const p = req.player, v = loginView(p);
+  if (v.claimedToday) return res.status(400).json({ error: 'Already collected today. Come back tomorrow!' });
+  const r = LOGIN_REWARDS[v.day]; give(p, r); p.login = { day: v.day, last: today() }; save();
+  res.json({ reward: r, day: v.day, state: publicState(p) });
 });
 
 app.post('/api/daily', auth, (req, res) => {

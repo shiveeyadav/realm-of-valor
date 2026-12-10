@@ -63,6 +63,9 @@ function renderTop() {
   $('#gold').textContent = fmt(S.gold);
   $('#gems').textContent = fmt(S.gems);
   $('#energy').textContent = S.energy + '/' + S.energyMax;
+  // red dot on Gifts when something can be collected
+  const q = S.quests, ready = (S.login && !S.login.claimedToday) || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
+  document.querySelector('nav [data-tab=gifts]')?.classList.toggle('dot', !!ready);
 }
 
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -204,7 +207,21 @@ function summon(got) {
 // ---------- gifts: invite friends + promo codes ----------
 function gifts() {
   const link = location.origin + '/?ref=' + S.code, R = S.refRewards;
+  const L = S.login, Q = S.quests;
   $('#view').innerHTML = `<h2>Gifts</h2>
+    <div class="card login7">
+      <b>7-day login rewards</b>
+      <p style="color:var(--dim);margin:4px 0 10px">Come back every day. Miss a day and it starts again from day 1.</p>
+      <div class="days">${L.rewards.map((r, i) => `<div class="day ${i < L.day || (i === L.day && L.claimedToday) ? 'got' : ''} ${i === L.day && !L.claimedToday ? 'now' : ''}"><small>Day ${i + 1}</small><span>${r.gems ? '💎' : r.energy ? '⚡' : '🪙'}</span><b>${fmt(r.gems || r.energy || r.gold)}</b></div>`).join('')}</div>
+      <button class="btn gold" id="loginGo" ${L.claimedToday ? 'disabled' : ''}>${L.claimedToday ? 'Collected today ✓ Come back tomorrow' : 'Collect day ' + (L.day + 1)}</button>
+    </div>
+    <div class="card quests">
+      <b>Daily quests</b> <span style="color:var(--dim);font-size:13px">· reset every day</span>
+      ${Q.list.map(x => `<div class="quest ${x.claimed ? 'done' : ''}"><div class="qt"><span>${x.name}</span><small>${rewardText(x.reward)}</small><i><b style="width:${100 * x.have / x.goal}%"></b></i></div>
+        <button class="btn small ${x.have >= x.goal && !x.claimed ? 'gold' : ''}" data-q="${x.id}" ${x.claimed || x.have < x.goal ? 'disabled' : ''}>${x.claimed ? '✓' : x.have >= x.goal ? 'Claim' : x.have + '/' + x.goal}</button></div>`).join('')}
+      <div class="quest bonus ${Q.bonusClaimed ? 'done' : ''}"><div class="qt"><span>🏆 Finish all quests</span><small>${rewardText(Q.bonus)}</small></div>
+        <button class="btn small ${Q.bonusReady ? 'gold' : ''}" data-q="all" ${Q.bonusReady ? '' : 'disabled'}>${Q.bonusClaimed ? '✓' : 'Claim'}</button></div>
+    </div>
     <div class="card invite">
       <b>Invite friends, both get diamonds</b>
       <p style="color:var(--dim);margin:6px 0 12px">When a friend signs up with your code, <b>you</b> get ${rewardText(R.friend)} and <b>they</b> get ${rewardText(R.you)}.</p>
@@ -222,6 +239,8 @@ function gifts() {
       <p style="color:var(--dim);margin:6px 0 10px">Got a code from a friend or an event? Redeem it here.</p>
       <div class="row"><input id="promoIn" class="inp" placeholder="Enter code" maxlength="20"><button class="btn gold" id="promoGo">Redeem</button></div>
     </div>`;
+  $('#loginGo').onclick = async () => { try { const j = await api('login-reward', {}); S = j.state; renderTop(); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); gifts(); } catch (e) { toast(e.message); } };
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => { try { const j = await api('quests/claim', { id: b.dataset.q }); S = j.state; renderTop(); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); gifts(); } catch (e) { toast(e.message); } });
   const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch (_) { prompt('Copy this:', text); } };
   $('#copyCode').onclick = () => copy(S.code, 'Code copied');
   $('#share').onclick = async () => {
