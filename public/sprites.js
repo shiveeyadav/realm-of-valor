@@ -144,8 +144,14 @@
   const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
   function art(key) { return ART.has(key) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
   function face(key) { return ART.has(key) ? `/art/face/${artName(key)}.jpg` : ''; }
+  // Battle rig: the painted figure split into hips-down and waist-up layers so the torso can
+  // breathe, wind up, swing and recoil (like Hero Wars' skeletal animation, from one painting).
+  function rig(key) {
+    const src = `/art/cut/${artName(key)}.webp`;
+    return `<span class="rig"><img class="art lo" src="${src}" alt="" draggable="false"><span class="up"><img class="art" src="${src}" alt="" draggable="false"></span></span>`;
+  }
   function sprite(u) {
-    if (ART.has(u.key)) return art(u.key);
+    if (ART.has(u.key)) return rig(u.key);
     const f = (u.side === 'a' ? HEROES : ENEMIES)[u.key];
     if (f) return f(u.color);
     return hero({ color: u.color, weapon: W.sword() });

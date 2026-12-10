@@ -65,6 +65,11 @@ async function playBattle(start) {
   const anim = (node, frames, ms, opt = {}) => skip || !node ? Promise.resolve() : node.animate(frames, { duration: ms / speed, easing: 'ease-out', ...opt }).finished.catch(() => {});
   const sleep = ms => wait(ms);
   const stageRect = () => stageEl.getBoundingClientRect();
+  const FX = window.Fx && !matchMedia('(prefers-reduced-motion: reduce)').matches ? window.Fx : null;
+  if (FX) FX.attach(stageEl);
+  const fxOn = () => FX && !skip;
+  // camera punch: quick zoom-kick of the whole world on big hits
+  function punch(k = 1) { if (skip) return; anim(world, [{ transform: 'scale(1)' }, { transform: `scale(${1 + .035 * k})`, offset: .25 }, { transform: 'scale(1)' }], 260); }
   function pos(id, part = 'mid') {
     const s = stageRect(), r = el(id).querySelector('.ft-sprite').getBoundingClientRect();
     const y = part === 'feet' ? r.bottom - r.height * .06 : part === 'head' ? r.top + r.height * .2 : r.top + r.height * .55;
@@ -112,23 +117,41 @@ async function playBattle(start) {
   async function hitFx(h, attacker, kind) {
     const f = el(h.id), sp = f.querySelector('.ft-sprite'), p = pos(h.id), dir = U[h.id].side === 'a' ? -1 : 1;
     const col = kind === 'ice' ? '#bfeaff' : kind === 'fire' ? '#ffb04a' : kind === 'shadow' ? '#c08aff' : kind === 'bolt' ? '#fff27a' : h.crit ? '#ffd24a' : '#ff8a6a';
-    sparks(p.x, p.y, col, h.crit ? 16 : 9, h.crit ? 80 : 55);
+    sparks(p.x, p.y, col, h.crit ? 10 : 5, h.crit ? 80 : 55);
+    if (fxOn()) {
+      if (kind === 'fire') FX.fire(p.x, p.y, h.crit); else if (kind === 'ice') FX.ice(p.x, p.y); else if (kind === 'bolt') FX.bolt(p.x, p.y); else if (kind === 'shadow') FX.shadow(p.x, p.y);
+      else { FX.hit(p.x, p.y, col, h.crit); if (!kind) FX.slash(p.x, p.y, -fdir(h.id), h.crit ? '#ffd24a' : '#ffe6c0', h.crit ? 80 : 60); }
+    }
     if (!skip) { const sl = spawn('slashfx' + (h.crit ? ' crit' : ''), p.x, p.y); sl.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg'); kill(sl, anim(sl, [{ transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1)', opacity: 1, offset: .4 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1.15)', opacity: 0 }], 300)); }
     number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
     const sx = (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}); h.crit ? sx.crit() : sx.hit();
     sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
+    torso(h.id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-fdir(h.id) * (h.crit ? 16 : 9)}deg) translateY(2px)`, offset: .25 }, { transform: 'rotate(0)' }], h.crit ? 420 : 300);
     anim(f.querySelector('.ft-move'), [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * (h.crit ? 22 : 12)}px)`, offset: .3 }, { transform: 'translateX(0)' }], 300);
-    if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); }
+    if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); punch(1); await sleep(Math.round(70 / speed)); }
     setBars(h.id);
     if (h.dead) die(h.id);
   }
   function die(id) {
-    const f = el(id); f.classList.add('dead'); (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).death();
+    const f = el(id); if (fxOn()) { const p = pos(id, 'feet'); FX.dust(p.x, p.y); FX.burst(p.x, p.y - 40, { type: 'glow', color: '#c8d0ff', n: 10, speed: 1.5, size: 10, life: 1000, gravity: -.08, fade: 'in-out', jitter: 20 }); } f.classList.add('dead'); (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).death();
     const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9); ring(p.x, p.y, '#d8c8a0', 130, 700);
     anim(f.querySelector('.ft-sprite'), [{ transform: 'rotate(0) translateY(0)', opacity: 1 }, { transform: `rotate(${U[id].side === 'a' ? -80 : 80}deg) translateY(10px)`, opacity: .35 }], 600, { fill: 'forwards' });
     if (!skip) { const soul = spawn('soul', p.x, p.y); kill(soul, anim(soul, [{ transform: 'translate(-50%,-50%) scale(.6)', opacity: .9 }, { transform: 'translate(-50%,-260%) scale(1.2)', opacity: 0 }], 1100)); }
   }
+  // Torso animation on the painted rig. dir: +1 faces right (allies), -1 faces left.
+  const fdir = id => U[id].side === 'a' ? 1 : -1;
+  function torso(id, frames, ms, opts = {}) {
+    const up = el(id).querySelector('.rig .up'); if (!up || skip) return Promise.resolve();
+    return anim(up, frames, ms, { composite: 'replace', ...opts });
+  }
+  function body(id, frames, ms) { const s = el(id).querySelector('.ft-sprite'); return skip || !s ? Promise.resolve() : anim(s, frames, ms); }
   async function swing(id, big) {
+    if (el(id).querySelector('.rig')) {
+      const d = fdir(id), w = big ? 1.35 : 1;
+      body(id, [{ transform: 'scale(1,1)' }, { transform: 'scale(1.04,.95)', offset: .3 }, { transform: `scale(.97,1.04) translateX(${d * 6}px)`, offset: .6 }, { transform: 'scale(1,1)' }], big ? 460 : 360);
+      return torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-d * 16 * w}deg) translate(${-d * 4}px,-3px)`, offset: .35 },
+        { transform: `rotate(${d * 24 * w}deg) translate(${d * 10}px,4px)`, offset: .62 }, { transform: `rotate(${d * 18 * w}deg) translate(${d * 8}px,3px)`, offset: .78 }, { transform: 'rotate(0)' }], big ? 460 : 360);
+    }
     const arm = el(id).querySelector('.arm'); if (!arm) return;
     await anim(arm, [{ transform: 'rotate(0)' }, { transform: `rotate(${big ? -95 : -70}deg)`, offset: .35 }, { transform: `rotate(${big ? 75 : 55}deg)`, offset: .7 }, { transform: 'rotate(0)' }], big ? 420 : 320);
   }
@@ -136,6 +159,7 @@ async function playBattle(start) {
     const a = pos(id, 'feet'), b = pos(tid, 'feet'), dir = U[id].side === 'a' ? 1 : -1;
     const dx = (b.x - a.x) - dir * b.w * .62, dy = b.y - a.y;
     const mv = el(id).querySelector('.ft-move'); el(id).style.zIndex = 200;
+    torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${dir * 14}deg)`, offset: .3 }, { transform: `rotate(${dir * 10}deg)`, offset: .8 }, { transform: 'rotate(0)' }], 340);
     await anim(mv, [{ transform: 'translate(0,0)' }, { transform: `translate(${dx * .5}px, ${dy * .5 - 26}px)`, offset: .5 }, { transform: `translate(${dx}px, ${dy}px)` }], 300, { easing: 'ease-in-out', fill: 'forwards' });
     return async () => { await anim(mv, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * .5}px, ${dy * .5 - 18}px)`, offset: .5 }, { transform: 'translate(0,0)' }], 280, { easing: 'ease-in-out', fill: 'forwards' }); el(id).style.zIndex = Math.round(U[id]._y); mv.getAnimations().forEach(a => a.cancel()); };
   }
@@ -147,10 +171,10 @@ async function playBattle(start) {
     if (opts.size) p.style.setProperty('--z', opts.size);
     const arc = type === 'arrow' ? -30 : type === 'fireball' ? -60 : -14, steps = 12, frames = [];
     for (let i = 0; i <= steps; i++) { const t = i / steps; frames.push({ left: a.x + (b.x - a.x) * t + 'px', top: a.y + (b.y - a.y) * t + arc * Math.sin(Math.PI * t) + 'px' }); }
-    const trail = setInterval(() => { if (!p.isConnected) return; const r = p.getBoundingClientRect(), s = stageRect(); const t = spawn('trail', r.left - s.left + r.width / 2, r.top - s.top + r.height / 2); t.style.background = color; kill(t, anim(t, [{ opacity: .8, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.2)' }], 300)); }, 30);
+    const trail = setInterval(() => { if (!p.isConnected) return; const r = p.getBoundingClientRect(), s = stageRect(); if (fxOn()) { FX.trail(r.left - s.left + r.width / 2, r.top - s.top + r.height / 2, color); return; } const t = spawn('trail', r.left - s.left + r.width / 2, r.top - s.top + r.height / 2); t.style.background = color; kill(t, anim(t, [{ opacity: .8, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.2)' }], 300)); }, 30);
     await anim(p, frames, opts.ms || 360, { easing: 'linear' });
     clearInterval(trail); p.remove();
-    if (type !== 'arrow') { sparks(b.x, b.y, color, 12, 50); ring(b.x, b.y, color, 90, 380); }
+    if (type !== 'arrow') { sparks(b.x, b.y, color, 8, 50); ring(b.x, b.y, color, 90, 380); if (fxOn()) FX.hit(b.x, b.y, color, false); }
   }
   async function banner(u, name) {
     if (skip) return;
@@ -180,9 +204,10 @@ async function playBattle(start) {
   async function powerUp(id) {
     if (skip) return;
     const p = pos(id, 'feet'), u = U[id];
-    const aura = spawn('aura', p.x, p.y); aura.style.setProperty('--c', u.color);
+    const aura = spawn('aura', p.x, p.y); aura.style.setProperty('--c', u.color); if (fxOn()) FX.aura(p.x, p.y, u.color);
     kill(aura, anim(aura, [{ transform: 'translate(-50%,-80%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-80%) scale(1.1)', opacity: .95, offset: .4 }, { transform: 'translate(-50%,-80%) scale(1.3)', opacity: 0 }], 800));
     for (let i = 0; i < 8; i++) { const s = spawn('rise', p.x + (Math.random() * 60 - 30), p.y); s.style.background = u.color; kill(s, anim(s, [{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,-110px)', opacity: 0 }], 600 + Math.random() * 300)); }
+    torso(id, [{ transform: 'rotate(0) scale(1)' }, { transform: `rotate(${-fdir(id) * 12}deg) scale(1.06) translateY(-6px)`, offset: .45 }, { transform: `rotate(${fdir(id) * 10}deg) scale(1.03)`, offset: .8 }, { transform: 'rotate(0) scale(1)' }], 600);
     await anim(el(id).querySelector('.ft-move'), [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-22px) scale(1.12)', offset: .5 }, { transform: 'translateY(0) scale(1)' }], 520);
   }
 
@@ -191,19 +216,19 @@ async function playBattle(start) {
   async function meteor(t, color = '#ff7a2a') {
     if (skip) return; const b = pos(t.id), m = spawn('meteor', b.x - 140, -60); m.style.setProperty('--c', color);
     await anim(m, [{ left: b.x - 160 + 'px', top: '-60px' }, { left: b.x + 'px', top: b.y + 'px' }], 420, { easing: 'ease-in' });
-    m.remove(); ring(b.x, b.y, color, 150, 450); sparks(b.x, b.y, color, 16, 90, 9);
+    m.remove(); ring(b.x, b.y, color, 150, 450); sparks(b.x, b.y, color, 10, 90, 9); if (fxOn()) { FX.fire(b.x, b.y, true); FX.dust(b.x, b.y + b.h * .3); } shake(8); punch(1.2);
   }
   async function lightning(t) {
     if (skip) return; const b = pos(t.id); let d = `M${b.x} -10`, x = b.x;
     for (let y = 30; y < b.y; y += 40) { x += Math.random() * 40 - 20; d += ` L${x} ${y}`; } d += ` L${b.x} ${b.y}`;
     const s = stageRect(), z = spawn('boltsvg', 0, 0, `<svg width="${s.width}" height="${s.height}"><path d="${d}" stroke="#fff" stroke-width="5" fill="none"/><path d="${d}" stroke="#fff27a" stroke-width="12" fill="none" opacity=".45"/></svg>`);
-    flashScreen('#fff8c0', 200, .35);
+    flashScreen('#fff8c0', 200, .35); if (fxOn()) FX.bolt(b.x, b.y); punch(1);
     await anim(z, [{ opacity: 1 }, { opacity: .2, offset: .3 }, { opacity: 1, offset: .5 }, { opacity: 0 }], 320); z.remove();
   }
   async function iceSpike(t) {
     if (skip) return; const b = pos(t.id, 'feet'), i = spawn('icespike', b.x, b.y);
     await anim(i, [{ transform: 'translate(-50%,-100%) scaleY(0)', opacity: 1 }, { transform: 'translate(-50%,-100%) scaleY(1.1)', opacity: 1, offset: .5 }, { transform: 'translate(-50%,-100%) scaleY(1)', opacity: 0 }], 650);
-    i.remove(); sparks(b.x, b.y - 30, '#d8f4ff', 10, 50);
+    i.remove(); sparks(b.x, b.y - 30, '#d8f4ff', 6, 50); if (fxOn()) FX.ice(b.x, b.y - 30);
   }
   async function playSkill(ev) {
     const u = U[ev.src], kind = FX_KIND[u.key] || ev.kind;
@@ -217,13 +242,13 @@ async function playBattle(start) {
         await sleep(i * 70); if (skip) return; const p = pos(h.id, 'feet');
         const pil = spawn('pillar', p.x, p.y); kill(pil, anim(pil, [{ transform: 'translate(-50%,-100%) scaleX(0)', opacity: 0 }, { transform: 'translate(-50%,-100%) scaleX(1)', opacity: .9, offset: .3 }, { transform: 'translate(-50%,-100%) scaleX(.2)', opacity: 0 }], 800));
         for (let k = 0; k < 6; k++) { const s = spawn('plus', p.x + (Math.random() * 50 - 25), p.y - 20, '+'); kill(s, anim(s, [{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,-90px)', opacity: 0 }], 700 + k * 60)); }
-        number(h.id, '+' + h.amt, 'heal'); setBars(h.id);
+        if (fxOn()) FX.heal(p.x, p.y - 20); number(h.id, '+' + h.amt, 'heal'); setBars(h.id);
       }));
     } else if (ev.kind === 'shield_team' || ev.kind === 'self_shield') {
       await Promise.all(ev.shields.map(async (h, i) => {
         await sleep(i * 70); if (skip) return; const p = pos(h.id), d = spawn('dome', p.x, p.y);
         kill(d, anim(d, [{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .35 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], 1000));
-        number(h.id, '🛡 ' + h.amt, 'shield'); setBars(h.id);
+        if (fxOn()) FX.shield(p.x, p.y + 20); number(h.id, '🛡 ' + h.amt, 'shield'); setBars(h.id);
       }));
     } else if (ev.kind === 'buff_team') {
       await Promise.all(ev.shields.map(async (h, i) => {
