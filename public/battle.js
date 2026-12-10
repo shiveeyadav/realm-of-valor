@@ -8,7 +8,7 @@ async function playBattle(start) {
   const arena = $('#arena'), world = $('#world'), stageEl = $('#stage'), fx = $('#fx');
   $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
   $('#bgLayer').innerHTML = A.scene(start.stage.chapter);
-  $('#stageName').textContent = `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
+  $('#stageName').textContent = start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
   // ---------- formation ----------
   const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
@@ -26,7 +26,7 @@ async function playBattle(start) {
     d.className = 'ft ' + (u.side === 'a' ? 'ally' : 'foe');
     d.id = 'u_' + u.id;
     d.style.left = u._x + '%'; d.style.top = u._y + '%'; d.style.zIndex = Math.round(u._y);
-    d.style.setProperty('--s', (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : 1)); if (u.boss) d.classList.add('boss');
+    d.style.setProperty('--s', (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : 1)); if (u.boss) d.classList.add('boss'); if (u.side === 'e' && u.role !== 'enemy') d.classList.add('herofoe');
     d.style.setProperty('--d', (Math.random() * 1.2).toFixed(2) + 's');
     d.innerHTML = `<div class="ft-move"><div class="ft-shadow"></div><div class="ft-bars"><i class="hp"><b></b><em></em></i><i class="en"><b></b></i></div>
       <div class="ft-sprite">${A.sprite(u)}</div></div>`;

@@ -280,6 +280,58 @@ app.post('/api/battle/start', auth, (req, res) => {
   res.json({ battleId: id, seed, units, stage: s, state: publicState(p) });
 });
 
+// ---------- Arena: fight other players' teams (bots fill in while there are few players) ----------
+const ARENA_TRIES = 5;
+const ARENA_TIERS = [{ name: 'Bronze', min: 0, gems: 30 }, { name: 'Silver', min: 1100, gems: 60 }, { name: 'Gold', min: 1300, gems: 100 }, { name: 'Legend', min: 1600, gems: 150 }];
+const BOT_NAMES = ['Ironclaw', 'Duskblade', 'Mossheart', 'Stormveil', 'Ashwind', 'Brightspear', 'Grimhollow', 'Frostmantle', 'Emberkin', 'Thornwatch'];
+function arena(p) {
+  p.arena = p.arena || { points: 1000, wins: 0, losses: 0, day: '', used: 0, rewardDay: '', opps: null, oppsAt: 0 };
+  if (p.arena.day !== today()) { p.arena.day = today(); p.arena.used = 0; }
+  return p.arena;
+}
+const tierOf = pts => [...ARENA_TIERS].reverse().find(t => pts >= t.min);
+function arenaTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars })); }
+function makeOpps(p) {
+  const a = arena(p), mine = arenaTeam(p), avg = Math.max(1, Math.round(mine.reduce((s, h) => s + h.level, 0) / Math.max(1, mine.length)));
+  const real = Object.values(db.users).map(u => u.player).filter(o => o.name.toLowerCase() !== p.name.toLowerCase() && o.team && o.team.length)
+    .map(o => ({ id: 'p:' + o.name.toLowerCase(), name: o.name, points: arena(o).points, team: arenaTeam(o), bot: false }))
+    .sort((x, y) => Math.abs(x.points - a.points) - Math.abs(y.points - a.points)).slice(0, 3);
+  const keys = Object.keys(HEROES), opps = [...real];
+  for (let i = 0; opps.length < 3; i++) {
+    const lv = Math.max(1, avg + [-1, 0, 1][opps.length % 3]);
+    const team = [...keys].sort(() => Math.random() - .5).slice(0, Math.max(3, Math.min(5, mine.length))).map(k => ({ key: k, level: lv, stars: 1 }));
+    opps.push({ id: 'b:' + crypto.randomBytes(4).toString('hex'), name: BOT_NAMES[crypto.randomInt(0, BOT_NAMES.length)] + ' (bot)', points: Math.max(900, a.points + crypto.randomInt(-80, 81)), team, bot: true });
+  }
+  a.opps = opps.map(o => ({ ...o, power: o.team.reduce((s, h) => s + power(heroStats(h.key, h.level, h.stars)), 0) })); a.oppsAt = now();
+  return a.opps;
+}
+function arenaView(p) {
+  const a = arena(p); if (!a.opps || now() - a.oppsAt > 30 * 60e3) makeOpps(p);
+  const top = Object.values(db.users).map(u => ({ name: u.player.name, points: arena(u.player).points, wins: arena(u.player).wins })).sort((x, y) => y.points - x.points).slice(0, 10);
+  return { points: a.points, tier: tierOf(a.points), tiers: ARENA_TIERS, wins: a.wins, losses: a.losses, triesLeft: Math.max(0, ARENA_TRIES - a.used), tries: ARENA_TRIES,
+    rewardReady: a.rewardDay !== today(), opps: a.opps.map(o => ({ id: o.id, name: o.name, points: o.points, power: o.power, bot: o.bot, team: o.team.map(h => ({ key: h.key, level: h.level, name: HEROES[h.key].name, color: HEROES[h.key].color, glyph: HEROES[h.key].glyph })) })), top };
+}
+app.get('/api/arena', auth, (req, res) => { const v = arenaView(req.player); save(); res.json({ arena: v, state: publicState(req.player) }); });
+app.post('/api/arena/refresh', auth, (req, res) => { makeOpps(req.player); save(); res.json({ arena: arenaView(req.player) }); });
+app.post('/api/arena/daily', auth, (req, res) => {
+  const p = req.player, a = arena(p);
+  if (a.rewardDay === today()) return res.status(400).json({ error: 'Arena reward already collected today.' });
+  const t = tierOf(a.points); a.rewardDay = today(); p.gems += t.gems; save();
+  res.json({ reward: { gems: t.gems }, tier: t.name, arena: arenaView(p), state: publicState(p) });
+});
+app.post('/api/arena/start', auth, (req, res) => {
+  const p = req.player, a = arena(p);
+  if (a.used >= ARENA_TRIES) return res.status(400).json({ error: 'No arena fights left today. Come back tomorrow!' });
+  const o = (a.opps || []).find(x => x.id === String(req.body.opp || ''));
+  if (!o) return res.status(400).json({ error: 'That opponent is gone. Refresh the list.' });
+  a.used++;
+  const team = arenaTeam(p), enemies = o.team.map(h => ({ ...h, hero: true }));
+  const units = buildUnits(team, enemies), seed = crypto.randomInt(1, 2 ** 31), id = crypto.randomBytes(12).toString('hex');
+  pending.set(id, { user: p.name.toLowerCase(), seed, team, enemies, arena: { opp: o.id, name: o.name, points: o.points }, at: now() });
+  save();
+  res.json({ battleId: id, seed, units, stage: { chapter: 3, stage: 'Arena', chapterName: 'vs ' + o.name, arena: true }, state: publicState(p) });
+});
+
 app.post('/api/battle/finish', auth, (req, res) => {
   const p = req.player, b = pending.get(String(req.body.battleId || ''));
   if (!b || b.user !== p.name.toLowerCase()) return res.status(400).json({ error: 'That battle has expired. Start a new one.' });
@@ -287,6 +339,17 @@ app.post('/api/battle/finish', auth, (req, res) => {
   const casts = Array.isArray(req.body.casts)
     ? req.body.casts.filter(c => c && Number.isInteger(c.at) && /^a[0-4]$/.test(c.unit)).slice(0, 200) : null;
   const result = simulate(b.team, b.enemies, b.seed, casts || []);
+  if (b.arena) {
+    const a = arena(p), diff = Math.max(-15, Math.min(15, Math.round((b.arena.points - a.points) / 10)));
+    const change = result.win ? 20 + diff : -Math.max(5, 10 - diff);
+    a.points = Math.max(0, a.points + change); result.win ? a.wins++ : a.losses++;
+    const rewards = result.win ? { gold: 1200, gems: 25, win: true } : { gold: 300, gems: 0, win: false };
+    p.gold += rewards.gold; p.gems += rewards.gems;
+    track(p, 'battles'); if (result.win) track(p, 'wins'); if (casts && casts.length) track(p, 'supers', Math.min(casts.length, 20));
+    if (b.arena.opp.startsWith('p:')) { const d = db.users[b.arena.opp.slice(2)]; if (d) { const da = arena(d.player); da.points = Math.max(0, da.points + (result.win ? -5 : 5)); } }
+    makeOpps(p); save();
+    return res.json({ win: result.win, rewards, arena: { change, points: a.points, opponent: b.arena.name }, state: publicState(p) });
+  }
   track(p, 'battles'); if (result.win) track(p, 'wins'); if (casts && casts.length) track(p, 'supers', Math.min(casts.length, 20));
   const s = stageInfo(b.stageIndex);
   p.battles++;

@@ -28,6 +28,7 @@ function buildUnits(team, enemies) {
       if (h.solo) { st.hp = Math.round(st.hp * SOLO.hp); st.atk = Math.round(st.atk * SOLO.atk); }
       return unit('a', i, h.key, HEROES[h.key], st); }),
     ...enemies.map((e, i) => {
+      if (e.hero) return unit('e', i, e.key, HEROES[e.key], heroStats(e.key, e.level, e.stars || 1)); // arena: another player's hero
       const [key, tag] = String(e.key).split('@'); const st = enemyStats(key, e.level);
       if (tag !== 'boss') return unit('e', i, key, ENEMIES[key], st);
       // Chapter boss: one big champion with a top health bar.

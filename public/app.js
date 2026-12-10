@@ -74,7 +74,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   render();
 });
 
-function render() { ({ campaign, heroes, team, summon, gifts, ranks })[tab](); }
+function render() { ({ campaign, heroes, team, summon, arena, gifts, ranks })[tab](); }
 
 // ---------- campaign ----------
 function fmtTime(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; }
@@ -269,6 +269,41 @@ async function ranks() {
       <p><button class="btn small" id="logout">Log out</button></p>`;
     $('#logout').onclick = logout;
   } catch (e) { toast(e.message); }
+}
+
+// ---------- arena ----------
+async function arena() {
+  $('#view').innerHTML = '<h2>Arena</h2><div class="card">Loading…</div>';
+  let A;
+  try { A = (await api('arena')).arena; } catch (e) { toast(e.message); return; }
+  const tierCls = A.tier.name.toLowerCase();
+  $('#view').innerHTML = `<h2>Arena</h2>
+    <div class="card arena-head">
+      <div class="tier ${tierCls}"><span>${A.tier.name}</span><b>${fmt(A.points)}</b><small>points</small></div>
+      <div class="ainfo"><div>Wins <b>${A.wins}</b> · Losses <b>${A.losses}</b></div><div>Fights left today <b>${A.triesLeft}/${A.tries}</b></div>
+        <div class="tierline">${A.tiers.map(t => `<span class="${t.name === A.tier.name ? 'on' : ''}">${t.name}<small>${t.min}+ · 💎${t.gems}/day</small></span>`).join('')}</div>
+        <button class="btn small ${A.rewardReady ? 'gold' : ''}" id="arenaDaily" ${A.rewardReady ? '' : 'disabled'}>${A.rewardReady ? `Collect daily reward · 💎 ${A.tier.gems}` : 'Daily reward collected ✓'}</button></div>
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin:14px 0 6px"><b>Choose an opponent</b><button class="btn small" id="arenaRefresh">↻ New opponents</button></div>
+    <div class="opps">${A.opps.map(o => `<div class="card opp"><div class="on"><b>${o.name}</b><small>${fmt(o.points)} pts · power ${fmt(o.power)}</small></div>
+      <div class="lineup">${o.team.map(h => `<div class="unit">${av(h)}<small>Lv ${h.level}</small></div>`).join('')}</div>
+      <button class="btn gold" data-opp="${o.id}" ${A.triesLeft ? '' : 'disabled'}>Fight</button></div>`).join('')}</div>
+    <h3 style="margin-top:18px">Top players</h3>
+    <div class="card"><table><tr><th>#</th><th>Player</th><th>Points</th><th>Wins</th></tr>${A.top.map((r, i) => `<tr${r.name === S.name ? ' style="color:var(--gold)"' : ''}><td>${i + 1}</td><td>${r.name}</td><td>${fmt(r.points)}</td><td>${r.wins}</td></tr>`).join('')}</table></div>`;
+  $('#arenaDaily').onclick = async () => { try { const j = await api('arena/daily', {}); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); arena(); } catch (e) { toast(e.message); } };
+  $('#arenaRefresh').onclick = async () => { try { await api('arena/refresh', {}); arena(); } catch (e) { toast(e.message); } };
+  document.querySelectorAll('[data-opp]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const start = await api('arena/start', { opp: b.dataset.opp });
+      const casts = await playBattle(start);
+      const j = await api('battle/finish', { battleId: start.battleId, casts });
+      $('#modalCard').innerHTML = `<h3 class="${j.win ? 'win' : 'lose'}">${j.win ? 'Victory!' : 'Defeat'}</h3><p>vs ${j.arena.opponent}</p>
+        <p class="ptschange ${j.arena.change >= 0 ? 'up' : 'down'}">${j.arena.change >= 0 ? '+' : ''}${j.arena.change} points → ${fmt(j.arena.points)}</p>
+        <p>🪙 +${fmt(j.rewards.gold)}${j.rewards.gems ? ' · 💎 +' + j.rewards.gems : ''}</p><button class="btn gold" id="mOk">Continue</button>`;
+      $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); arena(); };
+    } catch (e) { toast(e.message); arena(); }
+  });
 }
 
 // ---------- boot ----------

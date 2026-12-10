@@ -265,3 +265,19 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 .quests .quest.done{opacity:.55}.quests .btn.small{min-width:64px}
 nav [data-tab=gifts]{position:relative}
 nav button.dot::after{content:"";position:absolute;top:6px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:#ff4a4a;box-shadow:0 0 0 2px #140f1d}
+
+/* arena */
+.ft.herofoe .ft-sprite img.art{transform:scaleX(-1)}
+.arena-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.arena-head .tier{width:118px;height:118px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;border:4px solid #0006;box-shadow:inset 0 -8px 0 #0003,0 0 24px var(--tc,#c08040)}
+.arena-head .tier span{font:800 15px Cinzel,serif}.arena-head .tier b{font-size:26px}.arena-head .tier small{font-size:11px;opacity:.8}
+.tier.bronze{--tc:#c0804066;background:radial-gradient(#d89a5a,#7a4a22)}.tier.silver{--tc:#c8d0e066;background:radial-gradient(#e8eef8,#7a8494);color:#1d2230}
+.tier.gold{--tc:#ffd24a88;background:radial-gradient(#ffe48a,#b8871a);color:#2a1d00}.tier.legend{--tc:#c08aff99;background:radial-gradient(#d8b0ff,#5a2a9a)}
+.ainfo{flex:1;display:flex;flex-direction:column;gap:6px;min-width:220px}
+.tierline{display:flex;gap:6px;flex-wrap:wrap}.tierline span{font-size:12px;padding:4px 8px;border-radius:8px;background:#ffffff0d;display:flex;flex-direction:column}
+.tierline span.on{background:#ffd24a22;outline:1px solid #ffd24a88}.tierline small{color:var(--dim);font-size:10px}
+.opps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.opp{display:flex;flex-direction:column;gap:10px}.opp .on{display:flex;flex-direction:column}.opp .on small{color:var(--dim)}
+.opp .lineup{display:flex;gap:6px;flex-wrap:wrap}.opp .unit .av{width:44px;height:44px;font-size:20px}
+.ptschange{font:800 20px Nunito}.ptschange.up{color:#7ee07e}.ptschange.down{color:#ff7a7a}
+nav button span{font-size:11px}

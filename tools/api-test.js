@@ -49,6 +49,16 @@ const ok=(name,cond,info='')=>out.push((cond?'PASS ':'FAIL ')+name+(info?' — '
  r=await call('quests/claim',{id:'nope'}); ok('unknown quest rejected',r.s>=400);
  r=await call('login-reward',{}); ok('login day 1',r.s===200&&r.j.day===0,JSON.stringify(r.j.reward));
  r=await call('login-reward',{}); ok('login twice blocked',r.s>=400,r.j.error);
+ r=await call('arena'); ok('arena view', r.s===200 && r.j.arena.opps.length===3, 'pts '+(r.j.arena&&r.j.arena.points)+' tier '+(r.j.arena&&r.j.arena.tier.name)+' opps '+(r.j.arena&&r.j.arena.opps.map(o=>o.name).join(',')));
+ let ar=r.j.arena, aw=0, al=0;
+ for(let i=0;i<5;i++){ const st=await call('arena/start',{opp:ar.opps[0].id}); if(st.s!==200){ok('arena start '+i,false,st.j.error);break;}
+   if(i===0) ok('arena enemy side is heroes', st.j.units.filter(u=>u.side==='e').every(u=>u.role!=='enemy'));
+   const f=await call('battle/finish',{battleId:st.j.battleId}); f.j.win?aw++:al++; ar=(await call('arena')).j.arena; }
+ out.push('INFO arena (no super taps): wins '+aw+' losses '+al+', points now '+ar.points);
+ r=await call('arena/start',{opp:ar.opps[0].id}); ok('6th arena fight blocked',r.s>=400,r.j.error);
+ r=await call('arena/daily',{}); ok('arena daily reward',r.s===200,JSON.stringify(r.j.reward)+' '+r.j.tier);
+ r=await call('arena/daily',{}); ok('arena daily twice blocked',r.s>=400);
+ r=await call('arena/start',{opp:'b:fake'}); ok('fake opponent rejected',r.s>=400);
  r=await call('leaderboard'); ok('leaderboard',r.s===200,JSON.stringify(r.j).slice(0,100));
  r=await call('me',undefined,'badtoken'); ok('bad token rejected',r.s===401);
  console.log(out.join('\n')); process.exit(0);
