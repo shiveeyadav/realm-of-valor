@@ -189,3 +189,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 .pt.tapped .ring{box-shadow:0 0 0 3px #fff,0 0 26px #fff}
 .pt.dead{opacity:.35;filter:grayscale(1);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.ft-sprite,.bgl .clouds{animation:none}}
+
+/* ---------- painted art (RunPod) ---------- */
+.bgart{position:absolute;inset:0;background-size:cover;background-position:center 62%;animation:bgdrift 40s ease-in-out infinite alternate}
+.bgshade{position:absolute;inset:0;background:linear-gradient(180deg,#0000 45%,#0003 70%,#0007 100%)}
+@keyframes bgdrift{to{transform:scale(1.06) translateX(-1.5%)}}
+.ft-sprite img.art{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 2px #0008) drop-shadow(0 0 1px #0009);pointer-events:none;user-select:none}
+.ft-sprite.flash img.art{animation:hitflash .28s}
+.av.art{overflow:hidden;padding:0;aspect-ratio:1;height:auto;flex:none}.av.art img{width:100%;height:100%;object-fit:cover;display:block}
+.face img.art{width:100%;height:100%;object-fit:cover;object-position:50% 8%}
+@media (prefers-reduced-motion:reduce){.bgart{animation:none}}

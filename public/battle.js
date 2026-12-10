@@ -34,7 +34,7 @@ async function playBattle(start) {
   }
   // HUD portraits (tap for super)
   $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
-      <span class="ring"><span class="face">${A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
+      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
   document.querySelectorAll('.pt').forEach(p => p.onclick = () => tap(p.dataset.id));
   document.querySelectorAll('.ft.ally').forEach(f => f.onclick = () => tap(f.id.slice(2)));
   function tap(id) {

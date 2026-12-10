@@ -143,7 +143,7 @@ const app = {
   get: (p, ...h) => routes.push({ m: 'GET', p, h }),
   post: (p, ...h) => routes.push({ m: 'POST', p, h }),
 };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 const PUB = path.join(__dirname, 'public');
 function wrapRes(res) {
   res.status = c => { res.statusCode = c; return res; };

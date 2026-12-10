@@ -20,7 +20,7 @@ async function api(path, body) {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
 const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 const stars = n => '★'.repeat(n);
-const av = (u, cls = '') => `<div class="av ${cls}" style="background:${u.color}">${u.glyph}</div>`;
+const av = (u, cls = '') => { const f = window.RovArt && RovArt.face(u.key); return f ? `<div class="av art ${cls}" style="background:${u.color}"><img src="${f}" alt="" loading="lazy"></div>` : `<div class="av ${cls}" style="background:${u.color}">${u.glyph}</div>`; };
 
 // ---------- auth ----------
 $('#authForm').addEventListener('submit', async e => {

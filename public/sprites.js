@@ -137,7 +137,15 @@
   };
   function glowDef() { return `<filter id="glow${uid}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`; }
 
+  // Painted art (made on RunPod) for every hero and monster; falls back to the SVG drawings.
+  const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra',
+    'drake','goblin','imp','shaman','skeleton','troll','wolf','wraith']);
+  const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra']);
+  const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
+  function art(key) { return ART.has(key) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
+  function face(key) { return ART.has(key) ? `/art/face/${artName(key)}.jpg` : ''; }
   function sprite(u) {
+    if (ART.has(u.key)) return art(u.key);
     const f = (u.side === 'a' ? HEROES : ENEMIES)[u.key];
     if (f) return f(u.color);
     return hero({ color: u.color, weapon: W.sword() });
@@ -146,6 +154,10 @@
 
   // ---------- backgrounds ----------
   function scene(chapter) {
+    const k = ((chapter || 1) - 1) % 3;
+    return `<div class="bgart" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgshade"></div>`;
+  }
+  function sceneSvg(chapter) {
     const k = ((chapter || 1) - 1) % 3;
     const P = [
       { sky: ['#7ec8f0', '#cfeaf7'], sun: '#fff6c8', far: '#7fa6b8', mid: '#4e8a5a', near: '#3a6e40', ground: ['#7aa84a', '#4d7a32'], trees: '#2f5a2e', deco: 'trees' },
@@ -176,5 +188,5 @@
     </svg>`;
   }
 
-  window.RovArt = { sprite, scene, SIZE, shade };
+  window.RovArt = { sprite, scene, sceneSvg, SIZE, shade, art, face, has: k => ART.has(k) };
 })();
