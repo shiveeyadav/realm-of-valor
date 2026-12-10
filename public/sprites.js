@@ -148,7 +148,7 @@
   // breathe, wind up, swing and recoil (like Hero Wars' skeletal animation, from one painting).
   function rig(key) {
     const src = `/art/cut/${artName(key)}.webp`;
-    return `<span class="rig"><img class="art lo" src="${src}" alt="" draggable="false"><span class="up"><img class="art" src="${src}" alt="" draggable="false"></span></span>`;
+    return `<span class="rig"><span class="leg l"><img class="art lo" src="${src}" alt="" draggable="false"></span><span class="leg r"><img class="art lo" src="${src}" alt="" draggable="false"></span><span class="up"><img class="art" src="${src}" alt="" draggable="false"></span></span>`;
   }
   function sprite(u) {
     if (ART.has(u.key)) return rig(u.key);

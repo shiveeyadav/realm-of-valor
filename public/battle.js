@@ -53,7 +53,9 @@ async function playBattle(start) {
   function nudge(dx) {
     const lead = leadOf(); if (!lead) return;
     lead._x = Math.max(10, Math.min(40, lead._x + dx));
-    const n = document.getElementById('u_' + lead.id); if (n) n.style.left = lead._x + '%';
+    const n = document.getElementById('u_' + lead.id); if (!n) return;
+    n.classList.add('walking'); n.style.setProperty('--wk', '.42s'); n.style.left = lead._x + '%';
+    clearTimeout(n._wt); n._wt = setTimeout(() => n.classList.remove('walking'), 520);
   }
   $('#backBtn').onclick = () => nudge(-4);
   $('#fwdBtn').onclick = () => nudge(4);
@@ -155,13 +157,29 @@ async function playBattle(start) {
     const arm = el(id).querySelector('.arm'); if (!arm) return;
     await anim(arm, [{ transform: 'rotate(0)' }, { transform: `rotate(${big ? -95 : -70}deg)`, offset: .35 }, { transform: `rotate(${big ? 75 : 55}deg)`, offset: .7 }, { transform: 'rotate(0)' }], big ? 420 : 320);
   }
+  // Walking: legs stride, body bobs, torso sways while the fighter travels.
+  function gait(id, on, run) {
+    const f = el(id); if (!f) return;
+    f.style.setProperty('--wk', ((run ? .3 : .44) / speed).toFixed(3) + 's');
+    f.classList.toggle('walking', on); f.classList.toggle('running', on && !!run);
+  }
+  async function walkTo(id, dx, dy, ms, opts = {}) {
+    const mv = el(id).querySelector('.ft-move');
+    gait(id, true, opts.run);
+    await anim(mv, [{ transform: `translate(${opts.fx || 0}px, ${opts.fy || 0}px)` }, { transform: `translate(${dx}px, ${dy}px)` }], ms, { easing: opts.easing || 'linear', fill: 'forwards' });
+    gait(id, false);
+  }
   async function runTo(id, tid) {
     const a = pos(id, 'feet'), b = pos(tid, 'feet'), dir = U[id].side === 'a' ? 1 : -1;
     const dx = (b.x - a.x) - dir * b.w * .62, dy = b.y - a.y;
     const mv = el(id).querySelector('.ft-move'); el(id).style.zIndex = 200;
-    torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${dir * 14}deg)`, offset: .3 }, { transform: `rotate(${dir * 10}deg)`, offset: .8 }, { transform: 'rotate(0)' }], 340);
-    await anim(mv, [{ transform: 'translate(0,0)' }, { transform: `translate(${dx * .5}px, ${dy * .5 - 26}px)`, offset: .5 }, { transform: `translate(${dx}px, ${dy}px)` }], 300, { easing: 'ease-in-out', fill: 'forwards' });
-    return async () => { await anim(mv, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * .5}px, ${dy * .5 - 18}px)`, offset: .5 }, { transform: 'translate(0,0)' }], 280, { easing: 'ease-in-out', fill: 'forwards' }); el(id).style.zIndex = Math.round(U[id]._y); mv.getAnimations().forEach(a => a.cancel()); };
+    el(id)._shuf = null; mv.getAnimations().forEach(a => a.cancel()); gait(id, false);
+    const dist = Math.hypot(dx, dy), ms = Math.max(280, Math.min(700, dist * 1.5));
+    await walkTo(id, dx, dy, ms, { run: true, easing: 'cubic-bezier(.3,.1,.6,1)' });
+    return async () => {
+      await walkTo(id, 0, 0, ms * 1.15, { fx: dx, fy: dy, easing: 'ease-in-out' });
+      el(id).style.zIndex = Math.round(U[id]._y); mv.getAnimations().forEach(a => a.cancel());
+    };
   }
   // projectile from a to b; type: arrow | orb | fireball | bolt | wisp
   async function shoot(fromId, toId, type, color, opts = {}) {
@@ -348,7 +366,27 @@ async function playBattle(start) {
 
   // ---------- main loop ----------
   st.units.forEach(u => setBars(u.id));
-  await sleep(500);
+  // Both teams march onto the field, like Hero Wars' battle opening.
+  if (!skip) {
+    const W = stageRect().width;
+    await Promise.all(st.units.map(async (u, i) => {
+      const mv = el(u.id).querySelector('.ft-move'), from = (u.side === 'a' ? -1 : 1) * W * .45;
+      mv.style.transform = `translateX(${from}px)`;
+      await sleep(i % 5 * 90);
+      await walkTo(u.id, 0, 0, 1100, { fx: from, easing: 'cubic-bezier(.2,.6,.4,1)' });
+      mv.style.transform = ''; mv.getAnimations().forEach(a => a.cancel());
+    }));
+  }
+  await sleep(300);
+  // Between actions, idle fighters shuffle a step forward or back so the field stays alive.
+  const shuffle = setInterval(() => {
+    if (skip || document.hidden) return;
+    const idle = st.units.filter(u => u.hp > 0 && !el(u.id).classList.contains('act') && !el(u.id).classList.contains('walking') && !el(u.id).classList.contains('frozen') && !el(u.id).querySelector('.ft-move').getAnimations().length);
+    const u = idle[Math.floor(Math.random() * idle.length)]; if (!u) return;
+    const d = (Math.random() < .5 ? -1 : 1) * (14 + Math.random() * 14);
+    const n = el(u.id), tok = {}; n._shuf = tok;
+    walkTo(u.id, d, 0, 380).then(() => n._shuf === tok && walkTo(u.id, 0, 0, 420, { fx: d })).then(() => { if (n._shuf === tok) { n._shuf = null; n.querySelector('.ft-move').getAnimations().forEach(a => a.cancel()); } });
+  }, 700);
   while (!st.over) {
     const ready = st.units.filter(u => u.side === 'a' && u.hp > 0 && u.energy >= 100 && (auto || skip || taps.has(u.id)));
     for (const u of ready) {
@@ -362,10 +400,13 @@ async function playBattle(start) {
     if (ev) { if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src); }
     await sleep(60);
   }
+  clearInterval(shuffle);
   // victory / defeat pose
   if (!skip) {
+    const W2 = stageRect().width;
+    await Promise.all(st.units.filter(u => u.side === (st.win ? 'a' : 'e') && u.hp > 0).map(u => { const mv = el(u.id).querySelector('.ft-move'); mv.getAnimations().forEach(a => a.cancel()); return walkTo(u.id, (u.side === 'a' ? 1 : -1) * W2 * .06, 0, 600); }));
     const winners = st.units.filter(u => u.side === (st.win ? 'a' : 'e') && u.hp > 0);
-    winners.forEach((u, i) => anim(el(u.id).querySelector('.ft-move'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-16px)' }, { transform: 'translateY(0)' }], 900, { delay: i * 80 }));
+    winners.forEach((u, i) => { const x = (u.side === 'a' ? 1 : -1) * W2 * .06; anim(el(u.id).querySelector('.ft-move'), [{ transform: `translate(${x}px,0)` }, { transform: `translate(${x}px,-30px)` }, { transform: `translate(${x}px,0)` }, { transform: `translate(${x}px,-18px)` }, { transform: `translate(${x}px,0)` }], 900, { delay: i * 80, fill: 'forwards' }); });
     (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}})[st.win ? 'win' : 'lose']();
     const t = spawn('endtitle ' + (st.win ? 'win' : 'lose'), stageRect().width / 2, stageRect().height * .38, st.win ? 'VICTORY' : 'DEFEAT');
     await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], 1300);

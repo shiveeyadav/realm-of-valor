@@ -334,3 +334,28 @@ nav button.on,nav button[aria-current]{text-shadow:0 0 12px #e8b64a88}
 @keyframes flagbob{50%{transform:translate(-50%,-4px)}}
 @media (max-width:560px){.map{height:230px}.node{width:38px;height:38px}.node.now{width:48px;height:48px}.node.bossn{width:50px;height:50px}.maptitle b{font-size:14px;white-space:nowrap}.maptitle{padding:4px 16px 6px;top:8px}}
 @media (prefers-reduced-motion:reduce){.mapbg,.node.now,.node .flag{animation:none}}
+
+/* ---------- walk / run cycle ---------- */
+.ft{transition:left .5s linear}
+.rig .leg{position:absolute;inset:0;display:block}
+.rig .leg.l img{clip-path:inset(54% 50% 0 0)}
+.rig .leg.r img{clip-path:inset(54% 0 0 50%)}
+.rig .leg.l{transform-origin:44% 54%}
+.rig .leg.r{transform-origin:56% 54%}
+.rig .leg:first-child{position:relative}
+.ft.walking .ft-sprite{animation:walkbob calc(var(--wk,.44s) / 2) ease-in-out infinite alternate}
+.ft.walking .rig .leg.l{animation:stride var(--wk,.44s) ease-in-out infinite}
+.ft.walking .rig .leg.r{animation:stride var(--wk,.44s) ease-in-out infinite reverse}
+.ft.walking .rig .up{animation:torsowalk var(--wk,.44s) ease-in-out infinite}
+.ft.ally.running .rig .up{transform:rotate(8deg)}.ft.foe.running .rig .up{transform:rotate(-8deg)}
+.ft.running .rig .up{animation-name:torsorun}
+.ft.ally.running .ft-sprite{transform:rotate(4deg)}
+@keyframes stride{0%,100%{transform:skewX(-16deg)}25%{transform:skewX(0) translateY(-3%)}50%{transform:skewX(16deg)}75%{transform:skewX(0)}}
+@keyframes walkbob{from{transform:translateY(0) scaleY(1)}to{transform:translateY(-5px) scaleY(1.02)}}
+@keyframes torsowalk{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes torsorun{0%,100%{transform:rotate(6deg) translateY(1px)}50%{transform:rotate(10deg) translateY(-1px)}}
+.ft.foe.running .rig .up{animation-name:torsorunR}
+@keyframes torsorunR{0%,100%{transform:rotate(-6deg) translateY(1px)}50%{transform:rotate(-10deg) translateY(-1px)}}
+.ft.walking .ft-shadow{animation:shadowstep calc(var(--wk,.44s) / 2) ease-in-out infinite alternate}
+@keyframes shadowstep{to{transform:translate(-50%,50%) scale(.88);opacity:.7}}
+@media (prefers-reduced-motion:reduce){.ft.walking .rig .leg,.ft.walking .ft-sprite,.ft.walking .rig .up{animation:none}}
