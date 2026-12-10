@@ -20,9 +20,13 @@ function unit(side, i, key, base, st) {
     skill: { name: base.skill.name, type: base.skill.type, power: base.skill.power, desc: base.skill.desc || '' } };
 }
 
+// Solo mode: one hero takes on the whole stage, so it gets a champion boost to stay fair.
+const SOLO = { hp: Number(process.env.SOLO_HP || 3.4), atk: Number(process.env.SOLO_ATK || 3.0) };
 function buildUnits(team, enemies) {
   return [
-    ...team.map((h, i) => unit('a', i, h.key, HEROES[h.key], heroStats(h.key, h.level, h.stars))),
+    ...team.map((h, i) => { const st = heroStats(h.key, h.level, h.stars);
+      if (h.solo) { st.hp = Math.round(st.hp * SOLO.hp); st.atk = Math.round(st.atk * SOLO.atk); }
+      return unit('a', i, h.key, HEROES[h.key], st); }),
     ...enemies.map((e, i) => unit('e', i, e.key, ENEMIES[e.key], enemyStats(e.key, e.level))),
   ];
 }

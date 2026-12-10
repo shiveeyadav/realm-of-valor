@@ -47,7 +47,7 @@ async function playBattle(start) {
   const leadOf = () => st.units.find(u => u.side === 'a' && u.hp > 0);
   function nudge(dx) {
     const lead = leadOf(); if (!lead) return;
-    lead._x = Math.max(12, Math.min(55, lead._x + dx));
+    lead._x = Math.max(10, Math.min(40, lead._x + dx));
     const n = document.getElementById('u_' + lead.id); if (n) n.style.left = lead._x + '%';
   }
   $('#backBtn').onclick = () => nudge(-4);

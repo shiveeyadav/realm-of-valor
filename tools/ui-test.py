@@ -1,0 +1,28 @@
+import asyncio, sys
+from playwright.async_api import async_playwright
+async def run(vp, tag, mobile):
+    async with async_playwright() as p:
+        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        ctx=await b.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile, device_scale_factor=1)
+        pg=await ctx.new_page(); errs=[]
+        pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
+        pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)))
+        pg.on('response', lambda r: errs.append(f'HTTP {r.status} {r.url}') if r.status>=400 else None)
+        await pg.goto('http://localhost:3941/'); await pg.screenshot(path=f'/tmp/ui_{tag}_0login.png')
+        await pg.fill('#u','ui'+tag); await pg.fill('#p','uitest1'); await pg.click('button[data-mode=register]'); await pg.wait_for_timeout(1200)
+        await pg.screenshot(path=f'/tmp/ui_{tag}_1welcome.png')
+        await pg.click('#mOk'); await pg.wait_for_timeout(400); await pg.screenshot(path=f'/tmp/ui_{tag}_2campaign.png')
+        for t in ['heroes','team','summon','gifts','ranks']:
+            await pg.click(f'nav [data-tab={t}]'); await pg.wait_for_timeout(500); await pg.screenshot(path=f'/tmp/ui_{tag}_tab_{t}.png')
+        await pg.click('nav [data-tab=campaign]'); await pg.wait_for_timeout(400)
+        await pg.click('#solo'); await pg.wait_for_timeout(300)
+        await pg.click('#fight'); await pg.wait_for_timeout(1500)
+        for i in range(3): await pg.click('#fwdBtn'); await pg.wait_for_timeout(150)
+        await pg.screenshot(path=f'/tmp/ui_{tag}_3solo.png')
+        await pg.wait_for_timeout(2500); await pg.click('#superBtn'); await pg.wait_for_timeout(600); await pg.screenshot(path=f'/tmp/ui_{tag}_4super.png')
+        await pg.click('#skipBtn'); await pg.wait_for_timeout(2500); await pg.screenshot(path=f'/tmp/ui_{tag}_5result.png')
+        print(tag, 'errors:', errs[:8]); await b.close()
+async def main():
+    pass
+    await run({'width':390,'height':844},'phone',True)
+asyncio.run(main())
