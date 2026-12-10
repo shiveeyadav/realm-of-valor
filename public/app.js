@@ -83,6 +83,7 @@ function campaign() {
   const canFight = S.energy >= S.energyCost;
   $('#view').innerHTML = `
     <h2>Campaign</h2>
+    ${chapterMap(n)}
     <div class="card energy">
       <div><b>⚡ Energy ${S.energy}/${S.energyMax}</b><br><small style="color:var(--dim)">Each battle uses ${S.energyCost}. Heroes recover 1 energy every 2 min${S.energy < S.energyMax ? ` — next in ${fmtTime(S.nextEnergyIn)}` : ' — full'}.</small>
         <div class="bar big"><i style="width:${100 * S.energy / S.energyMax}%"></i></div></div>
@@ -111,6 +112,26 @@ function campaign() {
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); toast(`Collected ${j.collected.gold} gold and ${j.collected.gems} gems`); render(); } catch (e) { toast(e.message); } };
   $('#daily').onclick = async () => { try { const j = await api('daily', {}); toast(`Daily gift: ${j.gift.gold} gold, ${j.gift.gems} gems`); render(); } catch (e) { toast(e.message); } };
 }
+// Painted chapter map: five stages along a trail over the chapter's scenery; boss at the end.
+function chapterMap(n) {
+  const PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
+  const bg = `/art/bg${((n.chapter - 1) % 3) + 1}.jpg`;
+  const path = PTS.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  const done = PTS.slice(0, n.stage - 1).map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ') + (n.stage > 1 ? ` L${PTS[n.stage - 1][0]} ${PTS[n.stage - 1][1]}` : '');
+  const nodes = PTS.map((p, i) => {
+    const st = i + 1, state = st < n.stage ? 'done' : st === n.stage ? 'now' : 'locked', boss = st === PTS.length;
+    const inner = state === 'done' ? '<i class="stars">★★★</i>' : boss ? '<i class="skull">☠</i>' : `<i>${st}</i>`;
+    return `<button class="node ${state}${boss ? ' bossn' : ''}" style="left:${p[0]}%;top:${p[1]}%" ${state === 'now' ? 'data-go' : 'disabled'} aria-label="Stage ${st}${boss ? ' boss' : ''}">${inner}${state === 'now' ? '<span class="flag">Fight</span>' : ''}</button>`;
+  }).join('');
+  return `<div class="map" style="--bg:url(${bg})">
+    <div class="mapbg"></div>
+    <div class="maptitle"><small>Chapter ${n.chapter}</small><b>${n.chapterName}</b></div>
+    <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/>${n.stage > 1 ? `<path class="lit" d="${done}"/>` : ''}</svg>
+    ${nodes}
+  </div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('.map [data-go]'); if (b && $('#fight') && !$('#fight').disabled) fight(); });
+
 setInterval(() => { if (S && tab === 'campaign' && $('#battle').classList.contains('hidden') && $('#modal').classList.contains('hidden')) api('me').then(() => campaign()).catch(() => {}); }, 30000);
 
 async function fight() {

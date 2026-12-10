@@ -298,3 +298,39 @@ nav button span{font-size:11px}
 .ft.focus .ft-sprite img.art{filter:drop-shadow(0 0 14px #fff9) drop-shadow(0 4px 2px #0008)}
 @media (prefers-reduced-motion:reduce){.rig .up{animation:none}}
 .fxcanvas{position:absolute;left:0;top:0;pointer-events:none;z-index:290}
+
+/* ---------- Hero-Wars style dressing: framed panels, gilded buttons, chapter map ---------- */
+.card{background:linear-gradient(180deg,#2a2238 0%,#1c1727 100%);border:1px solid #6b5326;box-shadow:inset 0 0 0 1px #00000066,inset 0 1px 0 #ffe0a022,0 6px 18px #0006;position:relative}
+.card::before{content:"";position:absolute;inset:4px;border:1px solid #e8b64a1f;border-radius:calc(var(--r) - 4px);pointer-events:none}
+h2{color:#f3d38a;text-shadow:0 2px 0 #00000088,0 0 18px #e8b64a33;letter-spacing:.5px}
+.btn{background:linear-gradient(#3a3052,#262038);border-color:#7a6440;box-shadow:inset 0 1px 0 #ffffff1a,0 2px 0 #0008}
+.btn.gold{background:linear-gradient(#ffe08a,#e8a830 55%,#b87414);border:1px solid #fff0b0;box-shadow:inset 0 1px 0 #fff8,0 3px 0 #6a3a00,0 0 18px #e8b64a44;text-shadow:0 1px 0 #ffe9a8}
+.btn.gold:not(:disabled):active{transform:translateY(2px);box-shadow:inset 0 1px 0 #fff8,0 1px 0 #6a3a00}
+nav{background:linear-gradient(#241c32,#120e1a)!important;border-top:2px solid #6b5326!important}
+nav button.on,nav button[aria-current]{text-shadow:0 0 12px #e8b64a88}
+
+.map{position:relative;height:300px;border-radius:var(--r);overflow:hidden;margin-bottom:14px;border:2px solid #8a6a2e;box-shadow:inset 0 0 0 2px #00000088,inset 0 0 60px #000a,0 8px 24px #0008}
+.mapbg{position:absolute;inset:-6%;background:var(--bg) center/cover;filter:saturate(1.1) brightness(.85);animation:mapdrift 30s ease-in-out infinite alternate}
+@keyframes mapdrift{to{transform:translate(-2%,1%) scale(1.04)}}
+.map::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 60%,transparent 40%,#0009 100%);pointer-events:none}
+.maptitle{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;text-align:center;padding:6px 26px 8px;background:linear-gradient(#5a3e1c,#3a2610);border:1px solid #e8b64a;border-radius:8px;box-shadow:0 4px 12px #0009}
+.maptitle small{display:block;font-size:11px;color:#e8cf9a;letter-spacing:1px}
+.maptitle b{font-family:Cinzel,serif;color:#ffe39a;font-size:18px;text-shadow:0 2px 0 #000}
+.trail{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.trail path{fill:none;stroke:#00000066;stroke-width:1.6;stroke-dasharray:2 1.6;stroke-linecap:round;vector-effect:none}
+.trail path.lit{stroke:#ffd76a;stroke-width:1.1;filter:drop-shadow(0 0 1px #ffb000)}
+.node{position:absolute;z-index:2;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;border:3px solid #c9a45a;background:radial-gradient(circle at 40% 35%,#5a4a6a,#2a2038);color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 4px 0 #0009,0 0 0 3px #00000055;padding:0}
+.node i{font-style:normal;font-size:17px}
+.node.done{border-color:#ffd76a;background:radial-gradient(circle at 40% 35%,#ffe08a,#b87414)}
+.node.done .stars{font-size:10px;color:#fff6c8;letter-spacing:-1px;text-shadow:0 1px 0 #6a3a00}
+.node.locked{filter:grayscale(.8) brightness(.7)}
+.node.now{width:58px;height:58px;border-color:#fff0b0;background:radial-gradient(circle at 40% 35%,#ffe08a,#e8a830 60%,#a05a10);color:#3a1a00;cursor:pointer;animation:nodepulse 1.4s ease-in-out infinite}
+.node.now i{font-size:22px}
+@keyframes nodepulse{0%,100%{box-shadow:0 4px 0 #0009,0 0 0 0 #ffd76aaa}50%{box-shadow:0 4px 0 #0009,0 0 0 12px #ffd76a00}}
+.node.bossn{width:60px;height:60px;border-color:#ff7a5a;background:radial-gradient(circle at 40% 35%,#8a2a2a,#3a0a10)}
+.node.bossn.now{background:radial-gradient(circle at 40% 35%,#ff9a6a,#c03a1a 60%,#5a0a0a);color:#fff}
+.node .skull{font-size:24px}
+.node .flag{position:absolute;top:-30px;left:50%;transform:translateX(-50%);background:#2a1a08;border:1px solid #e8b64a;color:#ffe39a;font-size:12px;padding:2px 10px;border-radius:6px;white-space:nowrap;animation:flagbob 1.2s ease-in-out infinite}
+@keyframes flagbob{50%{transform:translate(-50%,-4px)}}
+@media (max-width:560px){.map{height:230px}.node{width:38px;height:38px}.node.now{width:48px;height:48px}.node.bossn{width:50px;height:50px}.maptitle b{font-size:14px;white-space:nowrap}.maptitle{padding:4px 16px 6px;top:8px}}
+@media (prefers-reduced-motion:reduce){.mapbg,.node.now,.node .flag{animation:none}}
