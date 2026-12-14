@@ -1,7 +1,7 @@
 // Glowing particle effects for battles, drawn on one canvas with additive blending.
 // Fx.burst(x, y, opts) and helpers; coordinates are in stage pixels.
 (function () {
-  let cv = null, ctx = null, parts = [], running = false, dpr = 1, host = null;
+  let cv = null, ctx = null, parts = [], running = false, dpr = 1, host = null, amb = null, ambAt = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function attach(stage) {
@@ -59,6 +59,24 @@
         gr.addColorStop(0, `rgba(${r},${g},${b},${a * .35})`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
         ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill();
         ctx.globalCompositeOperation = 'lighter';
+      } else if (p.type === 'circle') {
+        // spell circle on the ground: two ellipses and turning rune ticks
+        const R = p.size * dpr * Math.min(1, k * 5), ry = .34, al = a * (k < .15 ? k / .15 : 1);
+        ctx.save(); ctx.translate(x, y); ctx.scale(1, ry);
+        ctx.strokeStyle = `rgba(${r},${g},${b},${al})`; ctx.lineWidth = 3 * dpr / ry * .45;
+        ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+        ctx.lineWidth = 1.5 * dpr / ry * .45; ctx.beginPath(); ctx.arc(0, 0, R * .72, 0, 7); ctx.stroke();
+        const turn = p.rot + k * 3;
+        for (let i = 0; i < 10; i++) { const an = turn + i * Math.PI / 5; ctx.beginPath(); ctx.moveTo(Math.cos(an) * R * .74, Math.sin(an) * R * .74); ctx.lineTo(Math.cos(an + .2) * R * .98, Math.sin(an + .2) * R * .98); ctx.stroke(); }
+        for (let i = 0; i < 3; i++) { const an = -turn * 1.4 + i * 2.094; ctx.beginPath(); ctx.moveTo(Math.cos(an) * R * .72, Math.sin(an) * R * .72); ctx.lineTo(Math.cos(an + 2.094) * R * .72, Math.sin(an + 2.094) * R * .72); ctx.stroke(); }
+        ctx.restore();
+      } else if (p.type === 'crack') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = `rgba(20,10,5,${a * .85})`; ctx.lineWidth = 3 * dpr; ctx.lineCap = 'round';
+        for (const ln of p.lines) { ctx.beginPath(); ctx.moveTo(x, y); for (const [dx, dy] of ln) ctx.lineTo(x + dx * dpr, y + dy * dpr); ctx.stroke(); }
+        ctx.strokeStyle = `rgba(255,140,40,${a * .7})`; ctx.lineWidth = 1.2 * dpr;
+        for (const ln of p.lines) { ctx.beginPath(); ctx.moveTo(x, y); for (const [dx, dy] of ln) ctx.lineTo(x + dx * dpr, y + dy * dpr); ctx.stroke(); }
+        ctx.globalCompositeOperation = 'lighter';
       } else if (p.type === 'arc') {
         // crescent slash
         ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
@@ -70,7 +88,8 @@
       }
     }
     ctx.globalCompositeOperation = 'source-over';
-    if (parts.length) requestAnimationFrame(tick); else { running = false; ctx.clearRect(0, 0, W, H); }
+    if (parts.length || amb) requestAnimationFrame(tick); else { running = false; ctx.clearRect(0, 0, W, H); }
+    if (amb && now - ambAt > amb.every && host) { ambAt = now; const r = host.getBoundingClientRect(); amb.spawn(r.width, r.height); }
   }
 
   function burst(x, y, o = {}) {
@@ -86,9 +105,33 @@
   const shock = (x, y, color, size = 90, life = 420, width = 8) => add({ type: 'ring', x, y, vx: 0, vy: 0, g: 0, drag: 1, size, width, life, born: performance.now(), rgb: hex(color), rot: 0, spin: 0 });
   const slash = (x, y, dir, color = '#ffe08a', size = 70) => add({ type: 'arc', x, y, vx: 0, vy: 0, g: 0, drag: 1, size, life: 260, born: performance.now(), rgb: hex(color), rot: (dir > 0 ? 0 : Math.PI) + rand(-.5, .5), spin: 0 });
 
+  // spell circle under a caster's feet
+  const circle = (x, y, color, size = 60, life = 900) => add({ type: 'circle', x, y, vx: 0, vy: 0, g: 0, drag: 1, size, life, born: performance.now(), rgb: hex(color), rot: rand(0, 6.3), spin: 0, fade: 'out' });
+  // cracked ground where something heavy lands
+  function crack(x, y, size = 70) {
+    const lines = [];
+    for (let i = 0; i < 7; i++) { let a = rand(0, Math.PI * 2), px = 0, py = 0; const ln = []; for (let s = 0; s < 4; s++) { a += rand(-.5, .5); const st = size / 4 * rand(.6, 1.2); px += Math.cos(a) * st; py += Math.sin(a) * st * .35; ln.push([px, py]); } lines.push(ln); }
+    add({ type: 'crack', x, y, vx: 0, vy: 0, g: 0, drag: 1, size, life: 1600, born: performance.now(), rgb: [0, 0, 0], rot: 0, spin: 0, lines });
+  }
+  // drifting embers / leaves / motes over the battlefield (per chapter)
+  const AMB = [
+    { color: '#d8ffb0', type: 'glow', size: 4, every: 260, fall: false },  // forest: fireflies
+    { color: '#ff9a3a', type: 'glow', size: 4, every: 160, fall: false },  // volcano: embers
+    { color: '#b8c8ff', type: 'glow', size: 3, every: 220, fall: true },   // ruins: snow motes
+  ];
+  function ambient(chapter) {
+    if (reduce) return;
+    if (chapter == null) { amb = null; return; }
+    const A = AMB[(chapter - 1) % 3];
+    amb = { every: A.every, spawn(W, H) {
+      add({ type: A.type, x: rand(0, W), y: A.fall ? rand(-10, H * .3) : rand(H * .45, H), vx: rand(-.4, .4), vy: A.fall ? rand(.3, .8) : rand(-.7, -.25), g: 0, drag: 1, size: rand(.6, 1.3) * A.size, life: rand(2500, 4500), born: performance.now(), rgb: hex(A.color), rot: 0, spin: 0, fade: 'in-out' });
+    } };
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+
   // Ready-made looks
   const Fx = {
-    attach, resize, burst, glow, shock, slash,
+    attach, resize, burst, glow, shock, slash, circle, crack, ambient,
     hit(x, y, color, crit) {
       glow(x, y, color, crit ? 90 : 55, crit ? 420 : 300);
       burst(x, y, { color, n: crit ? 26 : 14, speed: crit ? 9 : 6, size: crit ? 7 : 5, life: crit ? 650 : 480, gravity: .18 });

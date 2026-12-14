@@ -128,6 +128,7 @@ function chapterMap(n) {
     <div class="maptitle"><small>Chapter ${n.chapter}</small><b>${n.chapterName}</b></div>
     <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/>${n.stage > 1 ? `<path class="lit" d="${done}"/>` : ''}</svg>
     ${nodes}
+    ${S.team && S.team[0] && window.RovArt && RovArt.has(S.team[0]) ? `<div class="mapHero" style="left:${PTS[n.stage - 1][0] - 9}%;top:${PTS[n.stage - 1][1]}%">${RovArt.sprite({ key: S.team[0], side: 'a' })}</div>` : ''}
   </div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('.map [data-go]'); if (b && $('#fight') && !$('#fight').disabled) fight(); });
@@ -154,11 +155,39 @@ $('#autoBtn').onclick = () => { auto = !auto; localStorage.setItem('rov_auto', a
 const wait = ms => new Promise(r => setTimeout(r, skip ? 0 : ms / speed));
 
 function showResult(j) {
-  $('#modalCard').innerHTML = j.win
-    ? `<h3 class="win">Victory!</h3><p>Stage ${j.stage.chapter}-${j.stage.stage} cleared.</p><p>🪙 +${j.rewards.gold} · 💎 +${j.rewards.gems}</p><button class="btn gold" id="mOk">Continue</button>`
-    : `<h3 class="lose">Defeat</h3><p>You still earned 🪙 +${j.rewards.gold}. Level up heroes, change the team, or time your super attacks better.</p><button class="btn gold" id="mOk">OK</button>`;
+  if (j.win) return chest('Victory!', `Stage ${j.stage.chapter}-${j.stage.stage} cleared`, j.rewards);
+  $('#modalCard').innerHTML = `<h3 class="lose">Defeat</h3><p>You still earned 🪙 +${j.rewards.gold}. Level up heroes, change the team, or time your super attacks better.</p><button class="btn gold" id="mOk">OK</button>`;
   $('#modal').classList.remove('hidden');
-  $('#mOk').onclick = () => $('#modal').classList.add('hidden');
+  $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); flyLoot(j.rewards, $('#modalCard')); };
+}
+
+// Reward chest: shakes, bursts open with light, then the loot flies up into the counters.
+function chest(title, sub, rewards, after) {
+  const line = rewardText(rewards || {});
+  $('#modalCard').innerHTML = `<div class="chestwrap"><div class="rays"></div><div class="chest"><div class="lid"></div><div class="box"><i></i></div></div></div>
+    <h3 class="win">${title}</h3>${sub ? `<p>${sub}</p>` : ''}<p class="big loot">${line}</p><button class="btn gold" id="mOk">Collect</button>`;
+  $('#modal').classList.remove('hidden');
+  const c = $('#modalCard .chestwrap');
+  setTimeout(() => { c.classList.add('open'); window.Sfx && Sfx.chest(); }, 650);
+  $('#mOk').onclick = () => { const from = $('#modalCard .chest'); const r = from.getBoundingClientRect(); $('#modal').classList.add('hidden'); flyLoot(rewards || {}, r); after && after(); };
+}
+function flyLoot(rw, from) {
+  const r = from.getBoundingClientRect ? from.getBoundingClientRect() : from;
+  const jobs = [['gold', '🪙', rw.gold], ['gems', '💎', rw.gems], ['energy', '⚡', rw.energy]].filter(x => x[2]);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  jobs.forEach(([id, icon, amt], j) => {
+    const to = $('#' + id); if (!to) return; const t = to.getBoundingClientRect();
+    const n = Math.min(10, 3 + Math.round(Math.log10(amt + 1) * 2));
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('div'); c.className = 'flycoin'; c.textContent = icon; document.body.appendChild(c);
+      const x0 = r.left + r.width / 2 + (Math.random() * 80 - 40), y0 = r.top + r.height / 2 + (Math.random() * 40 - 20);
+      const mx = x0 + (Math.random() * 160 - 80), my = y0 - 60 - Math.random() * 80;
+      const delay = j * 180 + i * 55;
+      c.animate([{ transform: `translate(${x0}px,${y0}px) scale(.4)`, opacity: 0 }, { transform: `translate(${mx}px,${my}px) scale(1.2)`, opacity: 1, offset: .35 },
+        { transform: `translate(${t.left + t.width / 2}px,${t.top + t.height / 2}px) scale(.6)`, opacity: 1 }], { duration: 750, delay, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'both' })
+        .finished.then(() => { c.remove(); window.Sfx && Sfx.coin(i); to.parentElement.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], 180); });
+    }
+  });
 }
 
 // ---------- heroes ----------
@@ -260,8 +289,8 @@ function gifts() {
       <p style="color:var(--dim);margin:6px 0 10px">Got a code from a friend or an event? Redeem it here.</p>
       <div class="row"><input id="promoIn" class="inp" placeholder="Enter code" maxlength="20"><button class="btn gold" id="promoGo">Redeem</button></div>
     </div>`;
-  $('#loginGo').onclick = async () => { try { const j = await api('login-reward', {}); S = j.state; renderTop(); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); gifts(); } catch (e) { toast(e.message); } };
-  document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => { try { const j = await api('quests/claim', { id: b.dataset.q }); S = j.state; renderTop(); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); gifts(); } catch (e) { toast(e.message); } });
+  $('#loginGo').onclick = async () => { try { const j = await api('login-reward', {}); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } };
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => { try { const j = await api('quests/claim', { id: b.dataset.q }); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } });
   const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch (_) { prompt('Copy this:', text); } };
   $('#copyCode').onclick = () => copy(S.code, 'Code copied');
   $('#share').onclick = async () => {
@@ -270,12 +299,13 @@ function gifts() {
     copy(text + ' ' + link, 'Invite link copied');
   };
   const redeem = async (path, val) => {
-    try { const j = await api(path, { code: val }); celebrate(rewardText(j.reward)); gifts(); } catch (e) { toast(e.message); }
+    try { const j = await api(path, { code: val }); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); }
   };
   if ($('#refGo')) $('#refGo').onclick = () => redeem('referral', $('#refIn').value);
   $('#promoGo').onclick = () => redeem('promo', $('#promoIn').value);
 }
-function celebrate(text) {
+function celebrate(text, rewards) {
+  if (rewards) return chest('Reward!', '', rewards);
   $('#modalCard').innerHTML = `<div class="orb" style="font-size:64px">🎁</div><h3 class="win">Reward!</h3><p class="big">${text}</p><button class="btn gold" id="mOk">Nice</button>`;
   $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => $('#modal').classList.add('hidden');
 }
@@ -311,7 +341,7 @@ async function arena() {
       <button class="btn gold" data-opp="${o.id}" ${A.triesLeft ? '' : 'disabled'}>Fight</button></div>`).join('')}</div>
     <h3 style="margin-top:18px">Top players</h3>
     <div class="card"><table><tr><th>#</th><th>Player</th><th>Points</th><th>Wins</th></tr>${A.top.map((r, i) => `<tr${r.name === S.name ? ' style="color:var(--gold)"' : ''}><td>${i + 1}</td><td>${r.name}</td><td>${fmt(r.points)}</td><td>${r.wins}</td></tr>`).join('')}</table></div>`;
-  $('#arenaDaily').onclick = async () => { try { const j = await api('arena/daily', {}); celebrate(rewardText(j.reward)); window.Sfx && Sfx.win(); arena(); } catch (e) { toast(e.message); } };
+  $('#arenaDaily').onclick = async () => { try { const j = await api('arena/daily', {}); celebrate(rewardText(j.reward), j.reward); arena(); } catch (e) { toast(e.message); } };
   $('#arenaRefresh').onclick = async () => { try { await api('arena/refresh', {}); arena(); } catch (e) { toast(e.message); } };
   document.querySelectorAll('[data-opp]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -322,10 +352,13 @@ async function arena() {
       $('#modalCard').innerHTML = `<h3 class="${j.win ? 'win' : 'lose'}">${j.win ? 'Victory!' : 'Defeat'}</h3><p>vs ${j.arena.opponent}</p>
         <p class="ptschange ${j.arena.change >= 0 ? 'up' : 'down'}">${j.arena.change >= 0 ? '+' : ''}${j.arena.change} points → ${fmt(j.arena.points)}</p>
         <p>🪙 +${fmt(j.rewards.gold)}${j.rewards.gems ? ' · 💎 +' + j.rewards.gems : ''}</p><button class="btn gold" id="mOk">Continue</button>`;
-      $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); arena(); };
+      $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { const r = $('#modalCard').getBoundingClientRect(); $('#modal').classList.add('hidden'); flyLoot(j.rewards, r); arena(); };
     } catch (e) { toast(e.message); arena(); }
   });
 }
 
 // ---------- boot ----------
 (async () => { if (token) { try { await api('me'); enter(); } catch (_) { logout(); } } })();
+
+// Menu music starts with the first tap (browsers block sound before that).
+document.addEventListener('pointerdown', () => { if (window.Sfx && $('#battle').classList.contains('hidden')) Sfx.music('menu'); }, { once: true });

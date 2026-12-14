@@ -161,7 +161,8 @@
   // ---------- backgrounds ----------
   function scene(chapter) {
     const k = ((chapter || 1) - 1) % 3;
-    return `<div class="bgart" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgshade"></div>`;
+    // two layers drifting at different speeds give the field depth (parallax)
+    return `<div class="bgart" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgfg" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgshade"></div>`;
   }
   function sceneSvg(chapter) {
     const k = ((chapter || 1) - 1) % 3;
