@@ -206,7 +206,7 @@ function heroes() {
 // Big hero profile, like Hero Wars: painted art, stats, skill, level up in place.
 function heroProfile(key) {
   const h = S.heroes.find(x => x.key === key); if (!h) return;
-  const art = window.RovArt && RovArt.has(key) ? RovArt.art(key) : `<div class="av" style="background:${h.color};width:140px;height:140px;font-size:64px">${h.glyph}</div>`;
+  const art = window.RovArt && RovArt.has(key) ? `<div class="stand">${RovArt.sprite({ key, side: 'a' })}</div><div class="pedestal"></div>` : `<div class="av" style="background:${h.color};width:140px;height:140px;font-size:64px">${h.glyph}</div>`;
   $('#modalCard').innerHTML = `<div class="profile" style="--c:${h.color}">
       <div class="pf-art">${art}</div>
       <div class="pf-info"><div class="pf-rar rar-${h.rarity}">${h.rarity} · ${h.role}</div><h3>${h.name}</h3><div class="stars">${stars(h.stars)}</div>
@@ -216,17 +216,58 @@ function heroProfile(key) {
         <div class="row"><button class="btn gold" id="pfLvl" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button><button class="btn" id="mOk">Close</button></div></div></div>`;
   $('#modal').classList.remove('hidden');
   $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); heroes(); };
+  // tap the hero: they strike a pose
+  const st = document.querySelector('.pf-art .stand');
+  if (st) st.onclick = () => { const up = st.querySelector('.rig .up'); window.Sfx && Sfx.hit();
+    up && up.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-16deg) translateY(-4px)', offset: .35 }, { transform: 'rotate(22deg) translateX(8px)', offset: .62 }, { transform: 'rotate(0)' }], 480);
+    st.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-12px)', offset: .4 }, { transform: 'translateY(0)' }], 480); };
   $('#pfLvl').onclick = async () => {
-    try { await api('levelup', { key }); window.Sfx && Sfx.win(); heroProfile(key);
-      const a = document.querySelector('.pf-art'); a && a.animate([{ filter: 'brightness(2.2)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], 600);
-    } catch (e) { toast(e.message); }
+    const before = { hp: h.hp, atk: h.atk, power: h.power };
+    try { await api('levelup', { key }); heroProfile(key); levelBurst(key, before); } catch (e) { toast(e.message); }
   };
+}
+
+// Level up: light pillar, sparkles, LEVEL UP! and the stat gains popping up
+function levelBurst(key, before) {
+  const h = S.heroes.find(x => x.key === key), a = document.querySelector('.pf-art'); if (!a || !h) return;
+  window.Sfx && Sfx.win();
+  const fx = document.createElement('div'); fx.className = 'lvburst';
+  fx.innerHTML = `<i class="pillar"></i>${Array.from({ length: 14 }, (_, i) => `<b class="spk" style="--x:${Math.random() * 100}%;--d:${i * 60}ms"></b>`).join('')}<span class="lvtxt">LEVEL UP!</span>`;
+  a.appendChild(fx); setTimeout(() => fx.remove(), 1600);
+  const gains = { hp: h.hp - before.hp, atk: h.atk - before.atk, power: h.power - before.power };
+  document.querySelectorAll('.pf-stats span').forEach(s => {
+    const k = /HP/.test(s.textContent) ? 'hp' : /Attack/.test(s.textContent) ? 'atk' : /Power/.test(s.textContent) ? 'power' : null;
+    if (k && gains[k] > 0) { const g = document.createElement('em'); g.className = 'gain'; g.textContent = '+' + fmt(gains[k]); s.appendChild(g); setTimeout(() => g.remove(), 1500); }
+  });
+}
+
+// Summon: a portal opens, then the best hero you pulled steps out in a beam of their rarity colour
+function summonReveal(got) {
+  return new Promise(done => {
+    if (!got || !got.length) return done();
+    const order = ['common', 'rare', 'epic', 'legendary'];
+    const best = [...got].sort((a, b) => order.indexOf(b.rarity) - order.indexOf(a.rarity))[0];
+    const ov = document.createElement('div'); ov.className = 'portal rar-bg-' + best.rarity;
+    const fig = window.RovArt && RovArt.has(best.key) ? RovArt.sprite({ key: best.key, side: 'a' }) : `<div class="av" style="background:${best.color};width:120px;height:120px;font-size:56px">${best.glyph || '?'}</div>`;
+    ov.innerHTML = `<div class="swirl"></div><div class="beam"></div><div class="who"><div class="stand">${fig}</div><div class="pedestal"></div>
+      <div class="nm2 rar-${best.rarity}">${best.rarity.toUpperCase()}</div><h3>${best.name}</h3>${best.isNew ? '<div class="new">NEW HERO!</div>' : `<div class="stars">${stars(best.stars)}</div>`}
+      ${got.length > 1 ? `<p>+ ${got.length - 1} more</p>` : ''}<button class="btn gold" id="pOk">Continue</button></div>`;
+    document.body.appendChild(ov);
+    window.Sfx && Sfx.super();
+    setTimeout(() => { ov.classList.add('show'); window.Sfx && Sfx.chest(); }, 1100);
+    const close = () => { ov.remove(); done(); };
+    ov.querySelector('#pOk').onclick = close;
+  });
 }
 
 // ---------- team ----------
 function team() {
   if (!teamDraft) teamDraft = [...S.team];
+  const lineup = teamDraft.map(k => S.heroes.find(x => x.key === k)).filter(Boolean)
+    .sort((a, b) => (['tank', 'warrior'].includes(b.role) - ['tank', 'warrior'].includes(a.role)));
   $('#view').innerHTML = `<h2>Team <small style="color:var(--dim);font-size:14px">${teamDraft.length}/5 selected — tap heroes to add or remove</small></h2>
+    <div class="formation">${[0, 1, 2, 3, 4].map(i => { const h = lineup[lineup.length - 1 - i];
+      return `<div class="slot">${h ? `<div class="stand">${window.RovArt && RovArt.has(h.key) ? RovArt.sprite({ key: h.key, side: 'a' }) : av(h)}</div><small>${h.name.split(' ')[0]} · ${h.level}</small>` : '<div class="empty">+</div>'}<div class="pedestal"></div></div>`; }).join('')}</div>
     <div class="grid">${S.heroes.map(h => heroCard(h, 'pick' + (teamDraft.includes(h.key) ? ' sel' : '')) + '</div>').join('')}</div>
     <p><button class="btn gold" id="saveTeam">Save team</button></p>`;
   document.querySelectorAll('.pick').forEach(c => c.onclick = () => {
@@ -250,7 +291,7 @@ function summon(got) {
     </div>
     <div class="pulls">${(got || []).map((g, i) => `<div class="unit pull" style="animation-delay:${i * 0.08}s">${av(g)}<small><span class="rar-${g.rarity}">${g.name}</span><br>${g.isNew ? '<span class="new">NEW</span>' : stars(g.stars)}</small></div>`).join('')}</div>
   </div>`;
-  const go = async n => { try { const j = await api('summon', { count: n }); summon(j.got); } catch (e) { toast(e.message); } };
+  const go = async n => { try { const j = await api('summon', { count: n }); await summonReveal(j.got); summon(j.got); } catch (e) { toast(e.message); } };
   $('#s1').onclick = () => go(1); $('#s10').onclick = () => go(10);
 }
 
