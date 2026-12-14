@@ -456,3 +456,11 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .ft.full .en b{box-shadow:0 0 8px #7ad0ff,0 0 2px #fff;animation:enfull 1s ease-in-out infinite}
 @keyframes enfull{50%{filter:brightness(1.6)}}
 @media (prefers-reduced-motion:reduce){.ft.low .hp b,.ft.full .en b,.endstars i{animation:none;transform:none}}
+
+/* ---------- painted battle poses ---------- */
+.ft-sprite{position:relative}
+.ft-sprite img.poseimg{position:absolute;max-width:none;pointer-events:none;display:none}
+.ft-sprite.posed .rig{visibility:hidden}
+.ft.herofoe .ft-sprite img.poseimg{transform:scaleX(-1)}
+.ft.frozen .ft-sprite img.poseimg{filter:hue-rotate(160deg) saturate(.5) brightness(1.4)}
+.ft-sprite.flash img.poseimg{animation:hitflash .28s}

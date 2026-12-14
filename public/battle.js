@@ -1,7 +1,10 @@
 // Battle view: side-view battlefield with animated fighters, skill effects and a hero HUD.
 // Uses globals from app.js: $, toast, speed, skip, auto, wait.
+let POSES = null; // painted battle poses per hero (public/art/pose/poses.json)
+async function loadPoses() { if (POSES) return POSES; try { POSES = await (await fetch('/art/pose/poses.json')).json(); } catch { POSES = {}; } return POSES; }
 async function playBattle(start) {
   skip = false;
+  await loadPoses();
   const A = window.RovArt, E = window.RovEngine, st = E.create(start.units, start.seed);
   const U = {}; st.units.forEach(u => U[u.id] = u);
   const casts = [], taps = new Set();
@@ -130,6 +133,7 @@ async function playBattle(start) {
     number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
     const sx = (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}); h.crit ? sx.crit() : sx.hit();
     sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
+    if (hasPose(h.id, 'hurt') && !el(h.id).classList.contains('walking') && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);
     torso(h.id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-fdir(h.id) * (h.crit ? 16 : 9)}deg) translateY(2px)`, offset: .25 }, { transform: 'rotate(0)' }], h.crit ? 420 : 300);
     anim(f.querySelector('.ft-move'), [{ transform: 'translateX(0)' }, { transform: `translateX(${dir * (h.crit ? 22 : 12)}px)`, offset: .3 }, { transform: 'translateX(0)' }], 300);
     if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); punch(1); await sleep(Math.round(70 / speed)); }
@@ -137,6 +141,7 @@ async function playBattle(start) {
     if (h.dead) die(h.id);
   }
   function die(id) {
+    if (hasPose(id, 'hurt')) setPose(id, 'hurt');
     const f = el(id); if (fxOn()) { const p = pos(id, 'feet'); FX.dust(p.x, p.y); FX.burst(p.x, p.y - 40, { type: 'glow', color: '#c8d0ff', n: 10, speed: 1.5, size: 10, life: 1000, gravity: -.08, fade: 'in-out', jitter: 20 }); } f.classList.add('dead'); (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}).death();
     const p = pos(id); sparks(p.x, p.y, '#ddd', 14, 60, 9); ring(p.x, p.y, '#d8c8a0', 130, 700);
     anim(f.querySelector('.ft-sprite'), [{ transform: 'rotate(0) translateY(0)', opacity: 1 }, { transform: `rotate(${U[id].side === 'a' ? -80 : 80}deg) translateY(10px)`, opacity: .35 }], 600, { fill: 'forwards' });
@@ -144,12 +149,33 @@ async function playBattle(start) {
   }
   // Torso animation on the painted rig. dir: +1 faces right (allies), -1 faces left.
   const fdir = id => U[id].side === 'a' ? 1 : -1;
+  // ---- painted poses: swap the hero's picture for a drawn frame (wind-up, strike, cast, hurt, walk) ----
+  const hasPose = (id, p) => !!(POSES[U[id].key] && POSES[U[id].key][p]);
+  function setPose(id, p) {
+    const f = el(id); if (!f) return; const s = f.querySelector('.ft-sprite'); if (!s) return;
+    const m = p && POSES[U[id].key] && POSES[U[id].key][p];
+    let img = s.querySelector('img.poseimg');
+    if (!m) { s.classList.remove('posed'); if (img) img.style.display = 'none'; return; }
+    if (!img) { img = document.createElement('img'); img.className = 'poseimg'; img.alt = ''; img.draggable = false; s.appendChild(img); }
+    const flip = f.classList.contains('herofoe');
+    img.src = `/art/pose/${U[id].key}_${p}.webp`;
+    img.style.cssText = `display:block;left:${flip ? 100 - m.l - m.w : m.l}%;top:${m.t}%;width:${m.w}%;height:${m.h}%`;
+    s.classList.add('posed');
+  }
+  async function posed(id, seq) { // seq: [[pose, ms], ...]; ends back on the normal picture
+    if (skip || !POSES[U[id].key]) return;
+    for (const [p, ms] of seq) { if (hasPose(id, p)) setPose(id, p); await sleep(ms); }
+    if (U[id].hp > 0) setPose(id, null);
+  }
+  // preload every pose image used in this battle so frames swap without flicker
+  st.units.forEach(u => { const P = POSES[u.key]; if (P) Object.keys(P).forEach(p => { const i = new Image(); i.src = `/art/pose/${u.key}_${p}.webp`; }); });
   function torso(id, frames, ms, opts = {}) {
     const up = el(id).querySelector('.rig .up'); if (!up || skip) return Promise.resolve();
     return anim(up, frames, ms, { composite: 'replace', ...opts });
   }
   function body(id, frames, ms) { const s = el(id).querySelector('.ft-sprite'); return skip || !s ? Promise.resolve() : anim(s, frames, ms); }
   async function swing(id, big) {
+    if (hasPose(id, 'strike')) posed(id, [['windup', big ? 200 : 150], ['strike', big ? 320 : 260]]);
     if (el(id).querySelector('.rig')) {
       const d = fdir(id), w = big ? 1.35 : 1;
       body(id, [{ transform: 'scale(1,1)' }, { transform: 'scale(1.04,.95)', offset: .3 }, { transform: `scale(.97,1.04) translateX(${d * 6}px)`, offset: .6 }, { transform: 'scale(1,1)' }], big ? 460 : 360);
@@ -164,6 +190,11 @@ async function playBattle(start) {
     const f = el(id); if (!f) return;
     f.style.setProperty('--wk', ((run ? .3 : .44) / speed).toFixed(3) + 's');
     f.classList.toggle('walking', on); f.classList.toggle('running', on && !!run);
+    clearInterval(f._wf); f._wf = null;
+    if (on && hasPose(id, 'walk1') && !skip) {
+      let n = 0; setPose(id, 'walk1');
+      f._wf = setInterval(() => setPose(id, ++n % 2 ? 'walk2' : 'walk1'), ((run ? .3 : .44) / speed) * 500);
+    } else if (!on && f.querySelector('.posed') && !f.classList.contains('dead')) setPose(id, null);
   }
   async function walkTo(id, dx, dy, ms, opts = {}) {
     const mv = el(id).querySelector('.ft-move');
@@ -224,6 +255,7 @@ async function playBattle(start) {
   }
   async function powerUp(id) {
     if (skip) return;
+    posed(id, [['cast', 900]]);
     const p = pos(id, 'feet'), u = U[id];
     const aura = spawn('aura', p.x, p.y); aura.style.setProperty('--c', u.color); if (fxOn()) FX.aura(p.x, p.y, u.color);
     kill(aura, anim(aura, [{ transform: 'translate(-50%,-80%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-80%) scale(1.1)', opacity: .95, offset: .4 }, { transform: 'translate(-50%,-80%) scale(1.3)', opacity: 0 }], 800));
@@ -254,17 +286,20 @@ async function playBattle(start) {
   // ---------- each hero fights in their own way ----------
   const MELEE = { kesh: 'spin', sable: 'dash', goran: 'leap', bram: 'bash', tor: 'bash', arkos: 'bash', troll: 'leap', wolf: 'dash' };
   async function spin(id) {
+    posed(id, [['windup', 120], ['strike', 300]]);
     const r = el(id).querySelector('.rig') || el(id).querySelector('.ft-sprite'), p = pos(id), d = fdir(id);
     if (fxOn()) { FX.slash(p.x + d * 20, p.y, d, '#ffd9a0', 70); setTimeout(() => fxOn() && FX.slash(p.x + d * 30, p.y + 10, -d, '#ffd9a0', 60), 160 / speed); }
     await anim(r, [{ transform: 'rotateY(0)' }, { transform: 'rotateY(180deg) scale(1.05)', offset: .5 }, { transform: 'rotateY(360deg)' }], 380, { easing: 'ease-in-out' });
   }
   async function leap(id) {
+    posed(id, [['windup', 260], ['strike', 300]]);
     const s = el(id).querySelector('.ft-sprite');
     torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-fdir(id) * 18}deg)`, offset: .5 }, { transform: `rotate(${fdir(id) * 22}deg)`, offset: .85 }, { transform: 'rotate(0)' }], 520);
     await anim(s, [{ transform: 'translateY(0) scale(1,1)' }, { transform: 'translateY(4px) scale(1.08,.9)', offset: .15 }, { transform: 'translateY(-70px) scale(.95,1.06)', offset: .55 }, { transform: 'translateY(0) scale(1.12,.86)', offset: .85 }, { transform: 'translateY(0) scale(1,1)' }], 520);
     if (!skip) { const f = pos(id, 'feet'); shake(7); punch(.8); if (fxOn()) { FX.dust(f.x + fdir(id) * 30, f.y); FX.crack(f.x + fdir(id) * 40, f.y, 55); FX.shock(f.x + fdir(id) * 40, f.y, '#ffe0a0', 90, 380, 6); } }
   }
   async function bash(id) {
+    posed(id, [['windup', 170], ['strike', 280]]);
     const s = el(id).querySelector('.ft-sprite'), d = fdir(id);
     torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-d * 10}deg)`, offset: .4 }, { transform: `rotate(${d * 14}deg) translateX(${d * 6}px)`, offset: .7 }, { transform: 'rotate(0)' }], 420);
     await anim(s, [{ transform: 'translateX(0)' }, { transform: `translateX(${-d * 10}px)`, offset: .4 }, { transform: `translateX(${d * 22}px) scale(1.06)`, offset: .7 }, { transform: 'translateX(0)' }], 420);
@@ -282,11 +317,13 @@ async function playBattle(start) {
     }, i * ms / n / speed);
   }
   async function drawBow(id) {
+    posed(id, [['windup', 300], ['strike', 260]]);
     const d = fdir(id);
     torso(id, [{ transform: 'rotate(0)' }, { transform: `rotate(${-d * 14}deg) translateX(${-d * 4}px)`, offset: .7 }, { transform: `rotate(${d * 6}deg)`, offset: .85 }, { transform: 'rotate(0)' }], 420);
     await anim(el(id).querySelector('.ft-sprite'), [{ transform: 'translateX(0)' }, { transform: `translateX(${-d * 8}px) scale(1.02,.98)`, offset: .7 }, { transform: 'translateX(0)' }], 420);
   }
   async function castPose(id, color) {
+    posed(id, [['windup', 240], ['strike', 260]]);
     if (!skip && fxOn()) { const f = pos(id, 'feet'); FX.circle(f.x, f.y, color, 46, 700); }
     torso(id, [{ transform: 'rotate(0) translateY(0)' }, { transform: `rotate(${-fdir(id) * 8}deg) translateY(-6px) scale(1.04)`, offset: .6 }, { transform: 'rotate(0)' }], 380);
     await anim(el(id).querySelector('.ft-sprite'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-8px)', offset: .6 }, { transform: 'translateY(0)' }], 380);
