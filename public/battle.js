@@ -87,6 +87,7 @@ async function playBattle(start) {
     f.querySelector('.hp b').style.width = hp + '%';
     f.querySelector('.hp em').style.width = Math.min(100, 100 * u.shield / u.maxHp) + '%';
     f.querySelector('.en b').style.width = u.energy + '%';
+    f.classList.toggle('low', u.hp > 0 && hp < 25); f.classList.toggle('full', u.energy >= 100);
     if (u.boss) { const bb = document.querySelector('#bossBar b'); if (bb) bb.style.width = hp + '%'; }
     if (u.side === 'a') {
       const p = $('#p_' + id); p.style.setProperty('--en', u.energy); p.querySelector('.php b').style.width = hp + '%';
@@ -95,7 +96,7 @@ async function playBattle(start) {
     }
   }
   function number(id, text, cls) {
-    if (skip) return; const p = pos(id, 'head'), n = spawn('num ' + cls, p.x + (Math.random() * 30 - 15), p.y, text);
+    if (skip) return; const p = pos(id, 'head'), n = spawn('num ' + cls, p.x + (Math.random() * 30 - 15), p.y, cls === 'crit' ? `<small>CRITICAL</small>${String(text).replace(/^CRIT\s*/i, '')}` : text);
     kill(n, anim(n, [{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.25)', opacity: 1, offset: .2 }, { transform: 'translate(-50%,-120%) scale(1)', opacity: 1, offset: .65 }, { transform: 'translate(-50%,-190%) scale(.9)', opacity: 0 }], 1000, { easing: 'cubic-bezier(.2,.8,.3,1)' }));
   }
   function sparks(x, y, color, n = 10, spread = 60, size = 7) {
@@ -431,6 +432,13 @@ async function playBattle(start) {
       mv.style.transform = ''; mv.getAnimations().forEach(a => a.cancel());
     }));
   }
+  // FIGHT! call before the first blow
+  if (!skip) {
+    const t = spawn('endtitle fight', stageRect().width / 2, stageRect().height * .4, 'FIGHT!');
+    window.Sfx && Sfx.super();
+    await anim(t, [{ transform: 'translate(-50%,-50%) scale(3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .7 }, { transform: 'translate(-50%,-50%) scale(1.4)', opacity: 0 }], 900);
+    t.remove();
+  }
   await sleep(300);
   // Between actions, idle fighters shuffle a step forward or back so the field stays alive.
   const shuffle = setInterval(() => {
@@ -463,8 +471,16 @@ async function playBattle(start) {
     winners.forEach((u, i) => { const x = (u.side === 'a' ? 1 : -1) * W2 * .06; anim(el(u.id).querySelector('.ft-move'), [{ transform: `translate(${x}px,0)` }, { transform: `translate(${x}px,-30px)` }, { transform: `translate(${x}px,0)` }, { transform: `translate(${x}px,-18px)` }, { transform: `translate(${x}px,0)` }], 900, { delay: i * 80, fill: 'forwards' }); });
     (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}})[st.win ? 'win' : 'lose']();
     const t = spawn('endtitle ' + (st.win ? 'win' : 'lose'), stageRect().width / 2, stageRect().height * .38, st.win ? 'VICTORY' : 'DEFEAT');
-    await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], 1300);
-    t.remove();
+    // stars like Hero Wars: 3 if nobody fell, 2 if half or more survived, else 1
+    let starsEl = null;
+    if (st.win) {
+      const mine = st.units.filter(u => u.side === 'a'), alive = mine.filter(u => u.hp > 0).length;
+      const n = alive === mine.length ? 3 : alive * 2 >= mine.length ? 2 : 1;
+      starsEl = spawn('endstars', stageRect().width / 2, stageRect().height * .38 + 70, [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join(''));
+      for (let i = 0; i < n; i++) setTimeout(() => window.Sfx && Sfx.coin(i * 3), 500 + i * 260);
+    }
+    await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], st.win ? 1700 : 1300);
+    t.remove(); starsEl && starsEl.remove();
   }
   $('#battle').classList.add('hidden');
   fx.innerHTML = ''; if (window.Sfx) Sfx.music('menu');
