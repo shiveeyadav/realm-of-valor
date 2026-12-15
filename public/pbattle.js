@@ -97,6 +97,8 @@
     const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
     const k = ((start.stage.chapter || 1) - 1) % 3;
     await loadArt(st.units, k);
+    const BEND = S.game.renderer.type === Phaser.WEBGL && !/[?&]stiff\b/.test(location.search), SEG = 14;
+    if (S._upd) S.events.off('update', S._upd);
 
     $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
     $('#bgLayer').innerHTML = '';
@@ -114,10 +116,32 @@
 
     // ---------- scenery ----------
     const bgKey = 'bg' + (k + 1), bgt = S.textures.get(bgKey).getSourceImage();
-    const bs = Math.max(W / bgt.width, H / bgt.height) * 1.06;
+    const bs = Math.max(W / bgt.width, H / bgt.height) * 1.3; // extra margin: the camera pans and zooms on supers
     const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgKey).setScale(bs).setDepth(-100);
     if (!LOW) S.tweens.add({ targets: bg, x: W / 2 + W * .025, scale: bs * 1.025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90);
+    bg.setScrollFactor(.55); // background moves less than the fighters when the camera pans: depth
+    // soft-focus copy of the background (shown behind supers): drawn tiny and stretched back up
+    if (!S.textures.exists(bgKey + 'blur')) { const c = S.textures.createCanvas(bgKey + 'blur', 96, 96); c.getContext().drawImage(bgt, 0, 0, 96, 96); c.refresh(); }
+    const bgBlur = S.add.image(bg.x, bg.y, bgKey + 'blur').setDisplaySize(bg.displayWidth, bg.displayHeight).setDepth(-99).setAlpha(0).setScrollFactor(.55);
+    S.tweens.add({ targets: bgBlur, x: bg.x + W * .025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90).setScrollFactor(0);
+    if (!LOW) {
+      // light shafts through the trees (meadow) or moonbeams (ruins); a lava glow in the badlands
+      if (k !== 1) for (let i = 0; i < 4; i++) {
+        const ray = S.add.image(W * (.3 + i * .14), -H * .05, 'beam').setOrigin(.5, 0).setTint(k ? 0xb8c8ff : 0xfff2c8).setBlendMode('ADD')
+          .setDisplaySize(W * (.06 + Math.random() * .05), H * 1.1).setAngle(18 + i * 4).setAlpha(.06 + Math.random() * .05).setDepth(-60).setScrollFactor(.7);
+        S.tweens.add({ targets: ray, alpha: ray.alpha * 2.2, angle: ray.angle - 4, duration: 5000 + i * 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      } else {
+        const glow = S.add.image(W / 2, H * 1.05, 'dot').setTint(0xff5a1a).setBlendMode('ADD').setDisplaySize(W * 1.4, H * .6).setAlpha(.18).setDepth(-60);
+        S.tweens.add({ targets: glow, alpha: .3, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+      // low fog drifting across the battlefield, one band in front of the fighters for depth
+      const fogTint = [0xffffff, 0xd8a070, 0xa8a0ff][k];
+      [[.62, -40, .22], [.78, -40, .16], [.97, 9580, .1]].forEach(([y, d, a], i) => {
+        const fg = S.add.image(W * (i % 2 ? .7 : .3), H * y, 'smoke').setTint(fogTint).setDisplaySize(W * 1.1, H * .22).setAlpha(a).setDepth(d);
+        S.tweens.add({ targets: fg, x: fg.x + (i % 2 ? -1 : 1) * W * .25, duration: 16000 + i * 4000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      });
+    }
     const tintBy = [0xfff4dc, 0xffd0b0, 0xc8d0ff][k];
     // drifting air: pollen in the meadow, embers in the badlands, moonlit motes in the ruins
     if (!LOW) {
@@ -133,6 +157,7 @@
     }
     const vign = S.add.image(W / 2, H / 2, 'vign').setDisplaySize(W * 1.15, H * 1.15).setDepth(9600).setAlpha(.55);
     const dimR = S.add.rectangle(0, 0, W, H, 0x000000).setOrigin(0).setDepth(9000).setAlpha(0);
+    const wash = S.add.rectangle(0, 0, W, H, 0xffffff).setOrigin(0).setDepth(9010).setAlpha(0).setBlendMode('ADD').setScrollFactor(0);
     vign.setScrollFactor(0); dimR.setScrollFactor(0);
 
     // ---------- formation ----------
@@ -158,14 +183,23 @@
       const b = S.add.container(0, 0);
       const legs = S.add.image(0, 0, tex).setOrigin(.5, 1).setScale(sc).setFlipX(flip).setCrop(0, TH * .54, TW, TH * .46);
       const torso = S.add.image(0, -bw * .43, tex).setOrigin(.5, .57).setScale(sc).setFlipX(flip).setCrop(0, 0, TW, TH * .6);
+      // WebGL: the whole painting becomes a bendable strip (a "spine" of points) so the body curves
+      // like a rigged character instead of swinging as a stiff board
+      let rope = null;
+      if (BEND) {
+        const pts = []; for (let i = 0; i < SEG; i++) pts.push({ x: 0, y: -TH + TH * i / (SEG - 1) });
+        rope = S.add.rope(0, 0, tex, null, pts, false).setScale(sc).setFlipX(flip);
+        legs.setVisible(false); torso.setVisible(false);
+      }
       const pose = S.add.image(0, 0, tex).setOrigin(0).setVisible(false);
       const halo = S.add.image(0, -bw * .45, 'dot').setTint(col(u.color)).setBlendMode('ADD').setAlpha(0).setScale(bw / 64 * 1.3);
-      b.add([halo, legs, torso, pose]);
+      b.add([halo, legs, torso, pose]); if (rope) b.addAt(rope, 1);
       const bars = S.add.graphics();
       c.add([shadow, b, bars]);
-      const f = F[u.id] = { u, c, b, legs, torso, pose, halo, bars, shadow, bw, sc, flip, dir, hx, hy, posed: null };
+      const f = F[u.id] = { u, c, b, legs, torso, rope, pose, halo, bars, shadow, bw, sc, flip, dir, hx, hy, TW, TH, posed: null,
+        rig: { lean: 0, sq: 1, cur: 0, vel: 0, scur: 1, svel: 0, ph: Math.random() * 6.28 } };
       // idle: the torso breathes and sways a little, each fighter on its own rhythm
-      f.idle = S.tweens.add({ targets: torso, scaleY: sc * 1.025, y: torso.y - bw * .006, duration: 1100 + Math.random() * 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 900 });
+      f.idle = S.tweens.add({ targets: rope ? { scaleY: sc, y: 0 } : torso, scaleY: sc * 1.025, y: torso.y - bw * .006, duration: 1100 + Math.random() * 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 900 });
       f.glow = S.tweens.add({ targets: halo, alpha: .55, scale: halo.scale * 1.12, duration: 520, yoyo: true, repeat: -1, paused: true });
     }
     const boss = st.units.find(u => u.boss);
@@ -232,6 +266,8 @@
         p.classList.toggle('ready', ready); p.classList.toggle('dead', u.hp <= 0);
       }
     }
+    S.time.addEvent({ delay: 240, loop: true, callback: () => { if (skip || LOW) return; st.units.forEach(u => { const f = F[u.id];
+      if (u.side === 'a' && u.hp > 0 && u.energy >= 100) burst(f.c.x + rnd(-.25, .25) * f.bw, f.c.y - rnd(.1, .7) * f.bw, { tex: 'star', n: 1, tint: [0xffe14a, 0xffffff], sp: [10, 40], ang: [260, 280], life: [600, 900], size: .45, grav: -80, depth: f.c.depth + 1 }); }); } });
     // low-health bars blink
     S.time.addEvent({ delay: 450, loop: true, callback: () => st.units.forEach(u => { const f = F[u.id]; if (u.hp > 0 && u.hp / u.maxHp < .25) f.bars.setAlpha(f.bars.alpha < 1 ? 1 : .45); else f.bars.setAlpha(1); }) });
 
@@ -290,10 +326,10 @@
     const hasPose = (id, p) => !!(POSES[U[id].key] && POSES[U[id].key][p] && S.textures.exists(`pose_${U[id].key}_${p}`));
     function setPose(id, p) {
       const f = F[id], m = p && hasPose(id, p) && POSES[U[id].key][p];
-      if (!m) { f.pose.setVisible(false); f.legs.setVisible(true); f.torso.setVisible(true); f.posed = null; return; }
+      if (!m) { f.pose.setVisible(false); if (f.rope) f.rope.setVisible(true); else { f.legs.setVisible(true); f.torso.setVisible(true); } f.posed = null; return; }
       const bw = f.bw, L = f.flip ? 100 - m.l - m.w : m.l;
       f.pose.setTexture(`pose_${U[id].key}_${p}`).setFlipX(f.flip).setPosition(-bw / 2 + bw * L / 100, -bw + bw * m.t / 100).setDisplaySize(bw * m.w / 100, bw * m.h / 100).setVisible(true);
-      f.legs.setVisible(false); f.torso.setVisible(false); f.posed = p;
+      f.legs.setVisible(false); f.torso.setVisible(false); if (f.rope) f.rope.setVisible(false); f.posed = p;
     }
     async function posed(id, list) { // list: [[pose, ms], ...]; ends back on the normal picture
       if (skip || !POSES[U[id].key]) return;
@@ -301,10 +337,52 @@
       if (U[id].hp > 0 && !F[id].walking) setPose(id, null);
     }
     function flash(id, color = 0xffffff, ms = 90) {
-      const f = F[id]; [f.legs, f.torso, f.pose].forEach(i => i.setTintFill(color));
-      S.time.delayedCall(ms * .7, () => [f.legs, f.torso, f.pose].forEach(i => f.frozen ? i.setTint(0x9fdcff) : i.clearTint()));
+      const f = F[id]; paint(f, 'fill', color);
+      S.time.delayedCall(ms * .7, () => paint(f, f.frozen ? 'tint' : 'clear', 0x9fdcff));
     }
-    const torsoTw = (id, frames) => skip ? Promise.resolve() : seq(F[id].torso, frames);
+    function paint(f, mode, color) {
+      [f.legs, f.torso, f.pose].forEach(i => mode === 'fill' ? i.setTintFill(color) : mode === 'tint' ? i.setTint(color) : i.clearTint());
+      if (f.rope) { f.rope.tintFill = mode === 'fill'; f.rope.setColors(mode === 'clear' ? 0xffffff : color); }
+    }
+    // body lean keyframes. Angles are given as before (degrees on screen); on the bending rig they
+    // become a lean of the spine toward (+) or away from (-) the way the fighter faces.
+    const torsoTw = (id, frames) => {
+      if (skip) return Promise.resolve();
+      const f = F[id];
+      if (!f.rope) return seq(f.torso, frames);
+      return seq(f.rig, frames.map(([p, ms, e]) => [{ lean: p.angle * f.dir / 55 }, ms, e]));
+    };
+    // per-frame rig update: springs give overshoot and follow-through (hair, capes, heads lag behind)
+    let hold = 0;
+    S._upd = (time) => {
+      for (const id in F) {
+        const f = F[id], r = f.rig, dead = U[id].hp <= 0;
+        const idleOn = !dead && !f.frozen && !hold;
+        const sway = idleOn ? Math.sin(time / 2300 + r.ph) * .018 : 0, breathe = idleOn ? Math.sin(time / 260 / 1.6 + r.ph) * .014 : 0;
+        if (!hold) {
+          r.vel += (r.lean + sway - r.cur) * .16; r.vel *= .74; r.cur += r.vel;
+          r.svel += (r.sq + breathe - r.scur) * .2; r.svel *= .7; r.scur += r.svel;
+        }
+        // shadow shrinks while the body is in the air
+        f.shadow.setScale(1 - Math.min(.6, Math.max(0, -f.b.y) / f.bw));
+        if (!f.rope || !f.rope.visible) continue;
+        const pts = f.rope.points, TW = f.TW, TH = f.TH, lag = r.cur - (r.lean + sway);
+        for (let i = 0; i < SEG; i++) {
+          const h = 1 - i / (SEG - 1);                  // 1 = head, 0 = feet
+          const bend = r.cur * TW * h * h + lag * TW * .9 * Math.max(0, h - .65);
+          pts[i].x = bend * f.dir; pts[i].y = -TH * h * r.scur;
+        }
+        f.rope.dirty = true;
+      }
+    };
+    S.events.on('update', S._upd);
+    // hit-stop: everything freezes for a few frames on impact so blows feel heavy
+    async function hitstop(ms) {
+      if (skip || LOW) return;
+      if (!hold++) S.tweens.pauseAll();
+      await new Promise(r => setTimeout(r, ms));
+      if (!--hold) S.tweens.resumeAll();
+    }
 
     // ---------- walking ----------
     function gait(id, on, run) {
@@ -386,7 +464,7 @@
     function ghosts(id, ms) {
       if (skip) return; const f = F[id];
       for (let i = 0; i < 5; i++) S.time.delayedCall(i * ms / 5 / speed, () => {
-        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, f.legs.texture.key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip)
+        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, 'cut_' + U[id].key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip)
           .setTintFill(0x9a70ff).setAlpha(.5).setBlendMode('ADD').setDepth(f.c.depth - 1);
         tw(g, { alpha: 0 }, 360).then(() => g.destroy());
       });
@@ -413,20 +491,58 @@
         torsoTw(h.id, [[{ angle: -d * (h.crit ? 16 : 9) }, h.crit ? 100 : 75, 'Quad.easeOut'], [{ angle: 0 }, h.crit ? 320 : 225]]);
         seq(f.b, [[{ x: -d * (h.crit ? 26 : 13) * K }, 90, 'Quad.easeOut'], [{ x: 0 }, 210]]);
       }
-      if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); punch(1); await sleep(Math.round(70 / speed)); }
+      if (!skip) { // a flash of light that briefly lights up the area around the blow
+        const l = S.add.image(p.x, p.y, 'dot').setTint(C).setBlendMode('ADD').setDepth(8300).setScale(f.bw * (h.crit ? 3.2 : 2.2) / 64).setAlpha(h.crit ? .5 : .32);
+        tw(l, { alpha: 0 }, 260, 'Quad.easeOut').then(() => l.destroy());
+      }
+      const last = h.dead && st.units.filter(x => x.side === U[h.id].side && x.hp > 0).length === 0;
+      if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); punch(1); }
+      await hitstop(last ? 140 : h.crit ? 95 : h.dead ? 80 : 45);
       setBars(h.id);
-      if (h.dead) die(h.id);
+      if (last) await finisher(h.id);
+      else if (h.dead) die(h.id);
+    }
+    // the battle-ending blow plays in slow motion with the camera pushed in, like Hero Wars
+    async function finisher(id) {
+      if (skip) return die(id);
+      const f = F[id], p = pos(id), z = 1.18, s0 = speed;
+      zoomBase = z;
+      cam.pan(Phaser.Math.Clamp(p.x, W / 2 / z, W - W / 2 / z), Phaser.Math.Clamp(p.y, H / 2 / z, H - H / 2 / z), 220, 'Sine.easeOut', true);
+      S.tweens.add({ targets: cam, zoom: z, duration: 220, ease: 'Sine.easeOut' });
+      screenFlash('#ffffff', 300, .45); wave(1.08);
+      ring(p.x, p.y, '#ffffff', 220, 700);
+      burst(p.x, p.y, { tex: 'star', n: 26, tint: [0xffffff, 0xffe14a], sp: [120, 520], life: [400, 900], size: .8 });
+      speed = s0 * .35;
+      die(id);
+      await sleep(260);
+      speed = s0;
+      await sleep(500);
+      zoomBase = 1; cam.pan(W / 2, H / 2, 380, 'Sine.easeInOut', true); S.tweens.add({ targets: cam, zoom: 1, duration: 380, ease: 'Sine.easeInOut' });
+    }
+    // barrel-lens pulse: the whole picture bulges for a moment on huge impacts (WebGL only)
+    function wave(amt = 1.05) {
+      // (a camera barrel shader was tried: it uncovers the canvas edges, so a strong zoom kick is used instead)
+      punch((amt - 1) * 40);
     }
     function die(id) {
       const f = F[id]; f.dead = true; if (f.idle) f.idle.pause(); f.glow.pause(); f.halo.setAlpha(0);
       if (hasPose(id, 'hurt')) setPose(id, 'hurt');
       SX().death(); drawBars(id);
-      if (skip) { f.b.setAngle(-f.dir * 80).setAlpha(.35); f.shadow.setAlpha(.15); return; }
+      if (skip) { f.b.setAngle(-f.dir * 80).setAlpha(0); f.shadow.setAlpha(0); return; }
       const p = pos(id), ft = pos(id, 'feet');
       dust(ft.x, ft.y, 12); ring(p.x, p.y, '#d8c8a0', 130, 700);
       burst(p.x, p.y - f.bw * .2, { n: 14, tint: [0xc8d0ff, 0xffffff], sp: [10, 60], ang: [240, 300], life: [800, 1300], size: .35, grav: -90 });
-      tw(f.b, { angle: -f.dir * 80, y: 6 * K, alpha: .35 }, 600, 'Quad.easeIn');
-      tw(f.shadow, { alpha: .12 }, 600);
+      f.rig.lean = -.35;
+      tw(f.b, { angle: -f.dir * 80, y: 6 * K }, 600, 'Quad.easeIn').then(async () => {
+        if (skip) { f.b.setAlpha(0); return; }
+        dust(f.c.x, f.c.y, 8);
+        const zone = new Phaser.Geom.Rectangle(f.c.x - f.bw * (f.dir > 0 ? .75 : .05), f.c.y - f.bw * .3, f.bw * .8, f.bw * .3);
+        const mote = S.add.particles(0, 0, 'dot', { emitZone: { type: 'random', source: zone }, speedY: { min: -90 * K, max: -30 * K }, speedX: { min: -15 * K, max: 15 * K },
+          lifespan: 900, scale: { start: .22 * K, end: 0 }, tint: [col(U[id].color), 0xdfe6ff], blendMode: 'ADD', frequency: 14 }).setDepth(f.c.depth + 1);
+        await tw(f.b, { alpha: 0 }, 700, 'Quad.easeIn');
+        mote.stop(); S.time.delayedCall(1000, () => mote.destroy());
+      });
+      tw(f.shadow, { alpha: 0 }, 1200);
       const soul = S.add.image(p.x, p.y, 'dot').setTint(0xdfe6ff).setBlendMode('ADD').setDepth(9400).setScale(.6 * K);
       tw(soul, { y: p.y - 160 * K, scale: 1.3 * K, alpha: 0 }, 1100, 'Sine.easeOut').then(() => soul.destroy());
     }
@@ -475,12 +591,21 @@
       if (on) {
         f.c.setDepth(9100);
         const z = 1.12; zoomBase = z;
+        if (!LOW) S.tweens.add({ targets: bgBlur, alpha: 1, duration: 260 / speed });
+        if (!LOW) {
+          wash.setFillStyle(col(U[id].color)); S.tweens.add({ targets: wash, alpha: .09, duration: 260 / speed });
+          const sl = S.add.particles(0, 0, 'streak', { x: f.dir > 0 ? -40 : W + 40, y: { min: 0, max: H }, speedX: f.dir * 2400 * K, lifespan: 500, quantity: 2, frequency: 22,
+            scaleX: 3 * K, scaleY: .6 * K, alpha: { start: .5, end: 0 }, tint: [0xffffff, col(U[id].color)], blendMode: 'ADD', rotate: f.dir > 0 ? 0 : 180 }).setDepth(9050).setScrollFactor(0);
+          S.time.delayedCall(800 / speed, () => { sl.stop(); S.time.delayedCall(600, () => sl.destroy()); });
+        }
         cam.pan(Phaser.Math.Clamp(f.c.x, W / 2 / z, W - W / 2 / z), Phaser.Math.Clamp(f.c.y - f.bw * .45, H / 2 / z, H - H / 2 / z), 260 / speed, 'Sine.easeOut', true);
         S.tweens.add({ targets: cam, zoom: z, duration: 260 / speed, ease: 'Sine.easeOut' });
         await tw(dimR, { alpha: .5 }, 260);
       } else {
         zoomBase = 1; cam.pan(W / 2, H / 2, 300 / speed, 'Sine.easeInOut', true);
         S.tweens.add({ targets: cam, zoom: 1, duration: 300 / speed, ease: 'Sine.easeInOut' });
+        S.tweens.add({ targets: wash, alpha: 0, duration: 300 / speed });
+        S.tweens.add({ targets: bgBlur, alpha: 0, duration: 300 / speed });
         await tw(dimR, { alpha: 0 }, 300);
         f.c.setDepth(f.c.y);
       }
@@ -496,7 +621,8 @@
       const aura = S.add.particles(0, 0, 'dot', { x: { min: ft.x - f.bw * .35, max: ft.x + f.bw * .35 }, y: ft.y, speedY: { min: -260 * K, max: -120 * K }, speedX: { min: -20 * K, max: 20 * K },
         lifespan: 700, scale: { start: .3 * K, end: 0 }, tint: [C, 0xffffff], blendMode: 'ADD', frequency: 18 }).setDepth(9160);
       S.time.delayedCall(800 / speed, () => { aura.stop(); S.time.delayedCall(800, () => aura.destroy()); });
-      try { if (f.torso.preFX) { f.fx = [f.torso, f.legs, f.pose].map(i => i.preFX.addGlow(C, 6, 0, false, .1, 12)); } } catch { f.fx = null; }
+      try { if (f.pose.preFX) { f.fx = [f.torso, f.legs, f.pose].map(i => i.preFX.addGlow(C, 6, 0, false, .1, 12)); } } catch { f.fx = null; }
+      f.halo.setAlpha(.9); S.tweens.add({ targets: f.halo, alpha: 0, delay: 500 / speed, duration: 500 / speed });
       torsoTw(id, [[{ angle: -fdir(id) * 12 }, 270], [{ angle: fdir(id) * 10 }, 210], [{ angle: 0 }, 120]]);
       await seq(f.b, [[{ y: -26 * K, scaleX: 1.1, scaleY: 1.1 }, 260, 'Quad.easeOut'], [{ y: 0, scaleX: 1, scaleY: 1 }, 260, 'Quad.easeIn']]);
       if (!skip) { dust(ft.x, ft.y, 10); ring(ft.x, ft.y, u.color, 140, 450, .35); }
@@ -512,7 +638,7 @@
       m.destroy(); tr.stop(); S.time.delayedCall(600, () => tr.destroy());
       const ft = pos(t.id, 'feet');
       ring(b.x, b.y, color, 170, 450); burst(b.x, b.y, { n: 30, tint: [0xff6a1a, 0xffc04a, 0xffffff], sp: [120, 520], life: [300, 800], size: .55, grav: 300 });
-      dust(ft.x, ft.y, 12); crack(ft.x, ft.y, 80); shake(9); punch(1.2);
+      dust(ft.x, ft.y, 12); crack(ft.x, ft.y, 80); shake(9); punch(1.2); wave(1.06);
     }
     async function lightning(t) {
       if (skip) return; const b = pos(t.id); const g = S.add.graphics().setDepth(9350).setBlendMode('ADD');
@@ -590,7 +716,7 @@
         screenFlash('#bfeaff', 500, .25);
         await Promise.all(hits.map(async (h, i) => {
           await sleep(i * 100); await iceSpike(h); await hitFx(h, u, 'ice');
-          const f = F[h.id]; if (U[h.id].hp > 0 && !skip) { f.frozen = true; f.idle.pause(); [f.legs, f.torso, f.pose].forEach(x => x.setTint(0x9fdcff)); S.time.delayedCall(2500 / speed, () => { f.frozen = false; if (!f.dead) f.idle.resume(); [f.legs, f.torso, f.pose].forEach(x => x.clearTint()); }); }
+          const f = F[h.id]; if (U[h.id].hp > 0 && !skip) { f.frozen = true; f.idle.pause(); paint(f, 'tint', 0x9fdcff); S.time.delayedCall(2500 / speed, () => { f.frozen = false; if (!f.dead) f.idle.resume(); paint(f, 'clear'); }); }
         }));
       } else if (kind === 'sand') {
         const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
@@ -625,7 +751,7 @@
       } else if (kind === 'quake') {
         const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
         await swing(u.id, true);
-        const ft = pos(u.id, 'feet'); ring(ft.x, ft.y, '#c8a060', 320, 600, .35); crack(ft.x, ft.y, 120); dust(ft.x, ft.y, 18);
+        const ft = pos(u.id, 'feet'); ring(ft.x, ft.y, '#c8a060', 320, 600, .35); crack(ft.x, ft.y, 120); dust(ft.x, ft.y, 18); wave(1.07);
         shake(16, 500);
         await Promise.all(hits.map(h => hitFx(h, u)));
         if (back) await back();
@@ -736,6 +862,7 @@
   }
 
   // Phaser when it is available and starts; otherwise the older page-element battle.
+  window.RovScene = () => S; // for tests
   window.playBattle = async function (start) {
     if (window.Phaser && !/[?&]classic\b/.test(location.search)) {
       try { return await playBattlePhaser(start); }

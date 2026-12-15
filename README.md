@@ -21,4 +21,13 @@ Battles are drawn with [Phaser 3.90](https://phaser.io) (MIT licence, bundled in
 `public/pbattle.js` builds each fighter as a sprite rig (legs + a breathing torso pivoting at the waist) and swaps in
 the painted RunPod pose frames. It also adds GPU particles, camera shake/zoom/pan on supers, a spotlight dim and smooth 60 fps tweens.
 The fight logic is still `engine.js`, so the server's result check is unchanged.
+On WebGL each hero body is a bendable strip (Phaser Rope) driven by springs, so it leans and curves with follow-through instead of moving as one stiff picture. It also adds:
+- hit-stop on impacts
+- a slow-motion, zoomed-in finishing blow
+- deaths that dissolve into drifting motes
+- light rays, fog and parallax in the backgrounds
+- a soft-focus background, colour wash and speed lines on supers
+- sparkles around heroes whose super is ready
+
+`?stiff` turns the bending rig off.
 If Phaser can't start (very old browser) the older page-element battle in `public/battle.js` is used. Add `?classic` to the URL to force it.
