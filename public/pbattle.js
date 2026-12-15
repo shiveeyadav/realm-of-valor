@@ -1,0 +1,746 @@
+// Realm of Valor battle, drawn with Phaser 3 (WebGL, or Canvas on old devices).
+// What Phaser adds over the old page-element version (battle.js, kept as a fallback):
+//  - every fighter is a sprite rig: legs + a breathing torso that pivots at the waist, plus the
+//    painted RunPod pose frames (wind-up, strike, cast, hurt, walk) swapped in during fights
+//  - GPU particle emitters (sparks, fire, ice, dust, embers, auras, projectile trails)
+//  - a real camera: shake, zoom punches, pan + zoom onto the hero using a super, spotlight dimming
+//  - smooth tweens at 60 fps for walking, lunges, leaps, knock-backs and falls
+// The fight itself still comes from engine.js, so results stay identical to the server's check.
+// Uses globals from app.js: $, toast, speed, skip, auto, wait.
+(function () {
+  let game = null, S = null;
+  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith']);
+  const artName = k => (MONSTERS.has(k) ? 'enemy_' : 'hero_') + k;
+  const SX = () => (window.Sfx && !skip ? Sfx : { hit() {}, crit() {}, super() {}, heal() {}, death() {}, win() {}, lose() {}, shoot() {}, coin() {} });
+  const col = c => { try { return Phaser.Display.Color.HexStringToColor(c || '#ffffff').color; } catch { return 0xffffff; } };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // streak particles point along their flight direction
+  const ALONG = { rotate: { onEmit: () => 0, onUpdate: p => Phaser.Math.RadToDeg(Math.atan2(p.velocityY, p.velocityX)) } };
+  const LOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- one-time setup: the Phaser game lives inside #stage and is reused every battle ----------
+  function boot(stageEl, w, h) {
+    if (game && S) { game.scale.setGameSize(w, h); game.scale.refresh(); return Promise.resolve(S); }
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('Phaser did not start')), 8000);
+      class Field extends Phaser.Scene {
+        constructor() { super('field'); }
+        create() { S = this; this.game.canvas.classList.add('pcv'); makeTextures(this); clearTimeout(t); res(this); }
+      }
+      try {
+        game = new Phaser.Game({
+          type: Phaser.AUTO, parent: stageEl, width: w, height: h, transparent: true, banner: false,
+          audio: { noAudio: true }, scale: { mode: Phaser.Scale.FIT }, render: { antialias: true, powerPreference: 'high-performance' },
+          scene: [Field],
+        });
+      } catch (e) { clearTimeout(t); rej(e); }
+    });
+  }
+
+  // Particle and effect pictures are painted once into textures (no extra downloads).
+  function makeTextures(sc) {
+    const T = sc.textures;
+    const paint = (key, w, h, draw) => { if (T.exists(key)) return; const c = T.createCanvas(key, w, h); draw(c.getContext(), w, h); c.refresh(); };
+    const radial = (x, w, stops) => { const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); stops.forEach(([o, c]) => g.addColorStop(o, c)); x.fillStyle = g; x.fillRect(0, 0, w, w); };
+    paint('dot', 64, 64, (x, w) => radial(x, w, [[0, '#fff'], [.3, 'rgba(255,255,255,.75)'], [1, 'rgba(255,255,255,0)']]));
+    paint('core', 32, 32, (x, w) => radial(x, w, [[0, '#fff'], [.6, '#fff'], [1, 'rgba(255,255,255,0)']]));
+    paint('smoke', 64, 64, (x, w) => radial(x, w, [[0, 'rgba(255,255,255,.55)'], [.5, 'rgba(255,255,255,.25)'], [1, 'rgba(255,255,255,0)']]));
+    paint('streak', 64, 10, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.7, '#fff'); g.addColorStop(1, 'rgba(255,255,255,.2)'); x.fillStyle = g; x.beginPath(); x.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); x.fill(); });
+    paint('ring', 128, 128, (x) => { x.strokeStyle = '#fff'; for (const [lw, a] of [[14, .25], [8, .6], [4, 1]]) { x.globalAlpha = a; x.lineWidth = lw; x.beginPath(); x.arc(64, 64, 54, 0, Math.PI * 2); x.stroke(); } });
+    paint('disc', 128, 128, (x, w) => radial(x, w, [[0, 'rgba(255,255,255,.05)'], [.75, 'rgba(255,255,255,.25)'], [.93, 'rgba(255,255,255,.9)'], [1, 'rgba(255,255,255,0)']]));
+    paint('slash', 256, 256, (x) => { // crescent blade trail
+      const g = x.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.55, 'rgba(255,255,255,.9)'); g.addColorStop(1, '#fff');
+      x.fillStyle = g; x.beginPath(); x.arc(128, 150, 118, Math.PI * 1.08, Math.PI * 1.92); x.arc(128, 190, 112, Math.PI * 1.86, Math.PI * 1.14, true); x.closePath(); x.fill();
+    });
+    paint('shard', 32, 96, (x) => { const g = x.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(160,220,255,.5)'); x.fillStyle = g; x.beginPath(); x.moveTo(16, 0); x.lineTo(30, 96); x.lineTo(2, 96); x.closePath(); x.fill(); });
+    paint('beam', 64, 256, (x) => { const g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 256); x.globalCompositeOperation = 'destination-in'; const v = x.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(.4, '#000'); v.addColorStop(1, '#000'); x.fillStyle = v; x.fillRect(0, 0, 64, 256); });
+    paint('rune', 256, 256, (x) => { // magic circle drawn on the ground under casters
+      x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(128, 128, 98, 0, 7); x.stroke();
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; x.beginPath(); x.moveTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100); x.lineTo(128 + Math.cos(a) * (i % 2 ? 110 : 118), 128 + Math.sin(a) * (i % 2 ? 110 : 118)); x.stroke(); }
+      for (const off of [0, Math.PI / 3]) { x.beginPath(); for (let i = 0; i <= 3; i++) { const a = off + i / 3 * Math.PI * 2 - Math.PI / 2; x[i ? 'lineTo' : 'moveTo'](128 + Math.cos(a) * 96, 128 + Math.sin(a) * 96); } x.stroke(); }
+      x.beginPath(); x.arc(128, 128, 40, 0, 7); x.stroke();
+    });
+    paint('arrow', 96, 16, (x) => { x.fillStyle = '#e8dcc0'; x.fillRect(8, 7, 74, 2); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(96, 8); x.lineTo(80, 2); x.lineTo(80, 14); x.closePath(); x.fill(); x.fillStyle = '#c84'; x.beginPath(); x.moveTo(0, 2); x.lineTo(14, 8); x.lineTo(0, 14); x.closePath(); x.fill(); });
+    paint('plus', 32, 32, (x) => { x.fillStyle = '#fff'; x.fillRect(12, 3, 8, 26); x.fillRect(3, 12, 26, 8); });
+    paint('star', 32, 32, (x) => { x.fillStyle = '#fff'; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = i % 2 ? 4 : 16; x.lineTo(16 + Math.cos(a) * r, 16 + Math.sin(a) * r); } x.closePath(); x.fill(); });
+    paint('shade', 4, 256, (x) => { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.45, 'rgba(0,0,0,0)'); g.addColorStop(.75, 'rgba(0,0,0,.25)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = g; x.fillRect(0, 0, 4, 256); });
+    paint('vign', 256, 256, (x, w) => radial(x, w, [[0, 'rgba(0,0,0,0)'], [.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.85)']]));
+  }
+
+  function loadArt(units, k) {
+    const L = S.load; let n = 0;
+    const add = (key, url) => { if (!S.textures.exists(key)) { L.image(key, url); n++; } };
+    add('bg' + (k + 1), `/art/bg${k + 1}.jpg`);
+    for (const u of units) {
+      add('cut_' + u.key, `/art/cut/${artName(u.key)}.webp`);
+      const P = POSES && POSES[u.key]; if (P) for (const p of Object.keys(P)) add(`pose_${u.key}_${p}`, `/art/pose/${u.key}_${p}.webp`);
+    }
+    if (!n) return Promise.resolve();
+    return new Promise(r => { L.once('complete', r); L.start(); });
+  }
+
+  // ---------- the battle ----------
+  async function playBattlePhaser(start) {
+    skip = false;
+    await loadPoses();
+    const A = window.RovArt, E = window.RovEngine, st = E.create(start.units, start.seed);
+    const U = {}; st.units.forEach(u => U[u.id] = u);
+    const casts = [], taps = new Set();
+    const stageEl = $('#stage'), fxl = $('#fx');
+    $('#battle').classList.remove('hidden');
+    const r0 = stageEl.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(r0.width * dpr), H = Math.round(r0.height * dpr), K = H / 600, narrow = r0.width / r0.height < 1;
+    await boot(stageEl, W, H);
+    stageEl.classList.add('phaser');
+    // clean the field from the last battle
+    S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true); S.input.removeAllListeners();
+    const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
+    const k = ((start.stage.chapter || 1) - 1) % 3;
+    await loadArt(st.units, k);
+
+    $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
+    $('#bgLayer').innerHTML = '';
+    if (window.Sfx) Sfx.music('battle');
+    $('#stageName').textContent = start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
+
+    // ---------- tween helpers (respect the speed button and Skip) ----------
+    const sleep = ms => wait(ms);
+    const tw = (targets, props, ms, ease = 'Sine.easeOut', extra = {}) => {
+      if (skip) { if (!extra.yoyo) [].concat(targets).forEach(t => { for (const p in props) if (typeof props[p] === 'number') t[p] = props[p]; }); return Promise.resolve(); }
+      return new Promise(r => S.tweens.add({ targets, ...props, duration: Math.max(1, ms / speed), ease, ...extra, onComplete: r, onStop: r }));
+    };
+    // run a list of keyframes one after another: [[props, ms, ease], ...]
+    const seq = async (t, frames) => { for (const [p, ms, e] of frames) await tw(t, p, ms, e || 'Sine.easeInOut'); };
+
+    // ---------- scenery ----------
+    const bgKey = 'bg' + (k + 1), bgt = S.textures.get(bgKey).getSourceImage();
+    const bs = Math.max(W / bgt.width, H / bgt.height) * 1.06;
+    const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgKey).setScale(bs).setDepth(-100);
+    if (!LOW) S.tweens.add({ targets: bg, x: W / 2 + W * .025, scale: bs * 1.025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90);
+    const tintBy = [0xfff4dc, 0xffd0b0, 0xc8d0ff][k];
+    // drifting air: pollen in the meadow, embers in the badlands, moonlit motes in the ruins
+    if (!LOW) {
+      const amb = [
+        { tint: [0xfff3b0, 0xd8ff9a], speedY: { min: -12, max: -30 }, speedX: { min: -14, max: 14 }, scale: { start: .12, end: .04 }, alpha: { start: .9, end: 0 }, lifespan: 7000, frequency: 260 },
+        { tint: [0xffb04a, 0xff6a2a, 0xffe08a], speedY: { min: -40, max: -90 }, speedX: { min: -20, max: 20 }, scale: { start: .14, end: 0 }, alpha: { start: 1, end: 0 }, lifespan: 4500, frequency: 120 },
+        { tint: [0xbfd0ff, 0xffffff], speedY: { min: -6, max: -18 }, speedX: { min: -10, max: 10 }, scale: { start: .1, end: .03 }, alpha: { start: .8, end: 0 }, lifespan: 8000, frequency: 300 },
+      ][k];
+      const e = S.add.particles(0, 0, 'dot', { ...amb, x: { min: 0, max: W }, y: { min: H * .25, max: H * 1.05 }, blendMode: 'ADD',
+        speedY: { min: amb.speedY.min * K, max: amb.speedY.max * K }, speedX: { min: amb.speedX.min * K, max: amb.speedX.max * K },
+        scale: { start: amb.scale.start * K, end: amb.scale.end * K } });
+      e.setDepth(-50); e.fastForward(6000);
+    }
+    const vign = S.add.image(W / 2, H / 2, 'vign').setDisplaySize(W * 1.15, H * 1.15).setDepth(9600).setAlpha(.55);
+    const dimR = S.add.rectangle(0, 0, W, H, 0x000000).setOrigin(0).setDepth(9000).setAlpha(0);
+    vign.setScrollFactor(0); dimR.setScrollFactor(0);
+
+    // ---------- formation ----------
+    const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
+    const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
+    const SLOTS = [[38, 75], [33, 94], [25, 65], [19, 85], [9, 74]];
+    const place = side => {
+      const list = st.units.filter(u => u.side === side).sort((a, b) => (isRanged(a) - isRanged(b)) || a.id.localeCompare(b.id));
+      list.forEach((u, i) => { const s = SLOTS[i % SLOTS.length]; u._x = side === 'a' ? s[0] : 100 - s[0]; u._y = s[1]; });
+    };
+    place('a'); place('e');
+
+    // ---------- fighters: a rig of legs + torso (pivoting at the waist) + painted pose frames ----------
+    const F = {};
+    for (const u of st.units) {
+      const tex = S.textures.exists('cut_' + u.key) ? 'cut_' + u.key : 'dot';
+      const src = S.textures.get(tex).getSourceImage(), TW = src.width, TH = src.height;
+      const bw = W * (narrow ? .22 : .14) * (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : 1), sc = bw / TW;
+      const flip = u.side === 'e' && u.role !== 'enemy', dir = u.side === 'a' ? 1 : -1;
+      const hx = u._x / 100 * W, hy = u._y / 100 * H;
+      const c = S.add.container(hx, hy).setDepth(hy);
+      const shadow = S.add.ellipse(0, 0, bw * .62, bw * .13, 0x000000, .38);
+      const b = S.add.container(0, 0);
+      const legs = S.add.image(0, 0, tex).setOrigin(.5, 1).setScale(sc).setFlipX(flip).setCrop(0, TH * .54, TW, TH * .46);
+      const torso = S.add.image(0, -bw * .43, tex).setOrigin(.5, .57).setScale(sc).setFlipX(flip).setCrop(0, 0, TW, TH * .6);
+      const pose = S.add.image(0, 0, tex).setOrigin(0).setVisible(false);
+      const halo = S.add.image(0, -bw * .45, 'dot').setTint(col(u.color)).setBlendMode('ADD').setAlpha(0).setScale(bw / 64 * 1.3);
+      b.add([halo, legs, torso, pose]);
+      const bars = S.add.graphics();
+      c.add([shadow, b, bars]);
+      const f = F[u.id] = { u, c, b, legs, torso, pose, halo, bars, shadow, bw, sc, flip, dir, hx, hy, posed: null };
+      // idle: the torso breathes and sways a little, each fighter on its own rhythm
+      f.idle = S.tweens.add({ targets: torso, scaleY: sc * 1.025, y: torso.y - bw * .006, duration: 1100 + Math.random() * 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: Math.random() * 900 });
+      f.glow = S.tweens.add({ targets: halo, alpha: .55, scale: halo.scale * 1.12, duration: 520, yoyo: true, repeat: -1, paused: true });
+    }
+    const boss = st.units.find(u => u.boss);
+    document.getElementById('bossBar')?.remove();
+    if (boss) stageEl.insertAdjacentHTML('beforeend', `<div id="bossBar" class="bossbar"><span>${boss.name}</span><i><b></b></i></div>`);
+
+    // ---------- HUD (page elements, same as before) ----------
+    $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
+      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
+    document.querySelectorAll('.pt').forEach(p => p.onclick = () => tap(p.dataset.id));
+    function tap(id) {
+      const u = U[id];
+      if (u.hp > 0 && u.energy >= 100) { taps.add(id); $('#p_' + id).classList.add('tapped'); }
+      else if (u.hp > 0) toast(`${u.name.split(' ')[0]}'s super charges as they fight (${u.energy}%)`);
+    }
+    // tapping a hero on the field also fires their super
+    S.input.on('pointerdown', p => {
+      const hit = st.units.filter(u => u.side === 'a' && u.hp > 0).find(u => { const f = F[u.id]; return Math.abs(p.worldX - f.c.x) < f.bw * .32 && p.worldY < f.c.y && p.worldY > f.c.y - f.bw; });
+      if (hit) tap(hit.id);
+    });
+    $('#tip').textContent = 'Move your hero with Back / Forward. Press SUPER when the energy bar is full.';
+    if (window.Sfx) { Sfx.unlock(); $('#muteBtn').textContent = Sfx.muted ? '🔇' : '🔊'; $('#muteBtn').onclick = () => { $('#muteBtn').textContent = Sfx.toggle() ? '🔇' : '🔊'; }; }
+    const leadOf = () => st.units.find(u => u.side === 'a' && u.hp > 0);
+    function nudge(dx) {
+      const lead = leadOf(); if (!lead) return; const f = F[lead.id]; if (f.busy) return;
+      lead._x = Math.max(10, Math.min(40, lead._x + dx)); f.hx = lead._x / 100 * W;
+      walkTo(lead.id, f.hx, f.hy, 420, { face: dx > 0 ? 1 : -1 });
+    }
+    $('#backBtn').onclick = () => nudge(-4);
+    $('#fwdBtn').onclick = () => nudge(4);
+    $('#superBtn').onclick = () => { const lead = leadOf(); if (lead) tap(lead.id); };
+
+    // ---------- page overlay helpers (cut-in banner, titles, stars stay as styled page elements) ----------
+    const anim = (node, frames, ms, opt = {}) => skip || !node ? Promise.resolve() : node.animate(frames, { duration: ms / speed, easing: 'ease-out', ...opt }).finished.catch(() => {});
+    const stageRect = () => stageEl.getBoundingClientRect();
+    function spawn(cls, x, y, html = '') { const d = document.createElement('div'); d.className = 'fx ' + cls; d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = html; fxl.appendChild(d); return d; }
+    const kill = (n, p) => p.then(() => n.remove());
+
+    // ---------- positions ----------
+    function pos(id, part = 'mid') {
+      const f = F[id], x = f.c.x + f.b.x, y = f.c.y + f.b.y;
+      return { x, y: part === 'feet' ? f.c.y : part === 'head' ? y - f.bw * .82 : y - f.bw * .45, w: f.bw, h: f.bw };
+    }
+    const fdir = id => F[id].dir;
+
+    // ---------- health / energy bars ----------
+    function drawBars(id) {
+      const u = U[id], f = F[id], g = f.bars, w = f.bw * .5, x = -w / 2, y = -f.bw * .98, h = Math.max(4, 7 * K), eh = Math.max(3, 4 * K);
+      g.clear(); if (u.hp <= 0) return;
+      const hp = Math.max(0, u.hp / u.maxHp), low = hp < .25;
+      g.fillStyle(0x000000, .6).fillRoundedRect(x - 2, y - 2, w + 4, h + eh + 6, 3);
+      g.fillStyle(u.side === 'a' ? (low ? 0xff5040 : 0x5fe06a) : 0xff4a3a, 1).fillRect(x, y, w * hp, h);
+      if (u.shield > 0) g.fillStyle(0xbfe8ff, .85).fillRect(x, y, w * Math.min(1, u.shield / u.maxHp), h * .45);
+      g.fillStyle(u.energy >= 100 ? 0xffe14a : 0xd8a020, 1).fillRect(x, y + h + 2, w * u.energy / 100, eh);
+    }
+    function setBars(id) {
+      const u = U[id], f = F[id], hp = Math.max(0, 100 * u.hp / u.maxHp);
+      drawBars(id);
+      const ready = u.hp > 0 && u.energy >= 100;
+      if (ready && f.glow.isPaused()) f.glow.resume(); else if (!ready && !f.glow.isPaused()) { f.glow.pause(); f.halo.setAlpha(0); }
+      if (u.boss) { const bb = document.querySelector('#bossBar b'); if (bb) bb.style.width = hp + '%'; }
+      if (u.side === 'a') {
+        const p = $('#p_' + id); p.style.setProperty('--en', u.energy); p.querySelector('.php b').style.width = hp + '%';
+        p.classList.toggle('ready', ready); p.classList.toggle('dead', u.hp <= 0);
+      }
+    }
+    // low-health bars blink
+    S.time.addEvent({ delay: 450, loop: true, callback: () => st.units.forEach(u => { const f = F[u.id]; if (u.hp > 0 && u.hp / u.maxHp < .25) f.bars.setAlpha(f.bars.alpha < 1 ? 1 : .45); else f.bars.setAlpha(1); }) });
+
+    // ---------- particles ----------
+    function burst(x, y, o = {}) {
+      if (skip) return null;
+      const life = o.life || [300, 650], n = LOW ? Math.ceil((o.n || 12) / 3) : (o.n || 12);
+      const e = S.add.particles(0, 0, o.tex || 'dot', {
+        speed: { min: (o.sp ? o.sp[0] : 80) * K, max: (o.sp ? o.sp[1] : 260) * K },
+        angle: { min: o.ang ? o.ang[0] : 0, max: o.ang ? o.ang[1] : 360 },
+        lifespan: { min: life[0], max: life[1] }, scale: { start: (o.size || .45) * K, end: (o.end != null ? o.end : 0) * K },
+        alpha: { start: o.alpha || 1, end: 0 }, tint: o.tint != null ? o.tint : 0xffffff, gravityY: (o.grav || 0) * K,
+        rotate: o.rot ? { min: 0, max: 360 } : 0, blendMode: o.blend || 'ADD', emitting: false,
+        ...(o.extra || {}),
+      });
+      e.setDepth(o.depth || 8500); e.explode(n, x, y);
+      S.time.delayedCall(life[1] + 120, () => e.destroy());
+      return e;
+    }
+    function ring(x, y, color, size = 120, ms = 500, flat = 1, tex = 'ring') {
+      if (skip) return Promise.resolve();
+      const r = S.add.image(x, y, tex).setTint(col(color)).setBlendMode('ADD').setDepth(8400).setScale(.1 * K, .1 * K * flat);
+      return tw(r, { scaleX: size * K / 128 * 1.6, scaleY: size * K / 128 * 1.6 * flat, alpha: 0 }, ms, 'Cubic.easeOut').then(() => r.destroy());
+    }
+    function slash(x, y, d, color = '#ffe6c0', size = 1, rot = 0) {
+      if (skip) return;
+      const s = S.add.image(x, y, 'slash').setTint(col(color)).setBlendMode('ADD').setDepth(8600).setFlipX(d < 0).setAngle(rot + rnd(-25, 25)).setScale(.25 * K * size).setAlpha(1);
+      tw(s, { scale: .75 * K * size, alpha: 0 }, 300, 'Cubic.easeOut').then(() => s.destroy());
+    }
+    function crack(x, y, len = 70) {
+      if (skip) return; const g = S.add.graphics().setDepth(c0(y) - 1);
+      g.lineStyle(Math.max(2, 3 * K), 0x1a0e06, .85);
+      for (let i = 0; i < 7; i++) { let a = rnd(0, Math.PI * 2), px = x, py = y; g.beginPath(); g.moveTo(px, py); for (let s = 0; s < 4; s++) { a += rnd(-.5, .5); px += Math.cos(a) * len * K / 4; py += Math.sin(a) * len * K / 4 * .35; g.lineTo(px, py); } g.strokePath(); }
+      S.tweens.add({ targets: g, alpha: 0, delay: 700, duration: 700, onComplete: () => g.destroy() });
+    }
+    const c0 = y => y; // ground-level depth helper
+    function dust(x, y, n = 8) { burst(x, y, { tex: 'smoke', n, sp: [30, 120], ang: [190, 350], life: [400, 800], size: .7, end: 1.2, tint: 0xc8b088, alpha: .7, blend: 'NORMAL', grav: -20, depth: y + 1 }); }
+    function screenFlash(color, ms = 380, peak = .5) {
+      if (skip) return; const r = S.add.rectangle(0, 0, W, H, col(color)).setOrigin(0).setDepth(9700).setAlpha(peak).setScrollFactor(0).setBlendMode('ADD');
+      tw(r, { alpha: 0 }, ms, 'Quad.easeOut').then(() => r.destroy());
+    }
+    let zoomBase = 1;
+    function shake(power = 8, ms = 320) { if (!skip) cam.shake(ms / speed, power / 1000 * 1.2); }
+    function punch(k2 = 1) { if (skip) return; S.tweens.add({ targets: cam, zoom: zoomBase * (1 + .035 * k2), duration: 70 / speed, yoyo: true, ease: 'Quad.easeOut', onComplete: () => cam.setZoom(zoomBase) }); }
+    function number(id, text, cls) {
+      if (skip) return;
+      const p = pos(id, 'head'), crit = cls === 'crit';
+      const C = { dmg: ['#fff4e8', '#b0180c'], crit: ['#ffe14a', '#8a2a00'], heal: ['#8aff8a', '#0a5a1a'], shield: ['#c8ecff', '#14466a'], buff: ['#ffc06a', '#6a3000'] }[cls] || ['#fff', '#000'];
+      const t = S.add.text(0, 0, String(text).replace(/^CRIT\s*/i, ''), { fontFamily: 'Nunito, "Arial Black", Arial, sans-serif', fontStyle: '900', fontSize: Math.round((crit ? 46 : 32) * K) + 'px', color: C[0], stroke: C[1], strokeThickness: Math.round(7 * K) }).setOrigin(.5);
+      const box = S.add.container(p.x + rnd(-18, 18) * K, p.y, [t]).setDepth(9550).setScale(.3).setAlpha(0);
+      if (crit) box.add(S.add.text(0, -32 * K, 'CRITICAL', { fontFamily: 'Nunito, Arial, sans-serif', fontStyle: '900', fontSize: Math.round(16 * K) + 'px', color: '#fff', stroke: '#8a2a00', strokeThickness: Math.round(5 * K) }).setOrigin(.5));
+      seq(box, [[{ scale: crit ? 1.35 : 1.15, alpha: 1, y: p.y - 30 * K }, 160, 'Back.easeOut'], [{ scale: 1, y: p.y - 55 * K }, 380, 'Sine.easeOut'], [{ y: p.y - 100 * K, alpha: 0 }, 420, 'Sine.easeIn']]).then(() => box.destroy());
+    }
+
+    // ---------- poses ----------
+    const hasPose = (id, p) => !!(POSES[U[id].key] && POSES[U[id].key][p] && S.textures.exists(`pose_${U[id].key}_${p}`));
+    function setPose(id, p) {
+      const f = F[id], m = p && hasPose(id, p) && POSES[U[id].key][p];
+      if (!m) { f.pose.setVisible(false); f.legs.setVisible(true); f.torso.setVisible(true); f.posed = null; return; }
+      const bw = f.bw, L = f.flip ? 100 - m.l - m.w : m.l;
+      f.pose.setTexture(`pose_${U[id].key}_${p}`).setFlipX(f.flip).setPosition(-bw / 2 + bw * L / 100, -bw + bw * m.t / 100).setDisplaySize(bw * m.w / 100, bw * m.h / 100).setVisible(true);
+      f.legs.setVisible(false); f.torso.setVisible(false); f.posed = p;
+    }
+    async function posed(id, list) { // list: [[pose, ms], ...]; ends back on the normal picture
+      if (skip || !POSES[U[id].key]) return;
+      for (const [p, ms] of list) { if (hasPose(id, p)) setPose(id, p); await sleep(ms); }
+      if (U[id].hp > 0 && !F[id].walking) setPose(id, null);
+    }
+    function flash(id, color = 0xffffff, ms = 90) {
+      const f = F[id]; [f.legs, f.torso, f.pose].forEach(i => i.setTintFill(color));
+      S.time.delayedCall(ms * .7, () => [f.legs, f.torso, f.pose].forEach(i => f.frozen ? i.setTint(0x9fdcff) : i.clearTint()));
+    }
+    const torsoTw = (id, frames) => skip ? Promise.resolve() : seq(F[id].torso, frames);
+
+    // ---------- walking ----------
+    function gait(id, on, run) {
+      const f = F[id];
+      f.walking = on;
+      if (f.gaitEv) { f.gaitEv.remove(); f.gaitEv = null; } if (f.bob) { f.bob.stop(); f.bob = null; f.b.y = 0; f.b.angle = 0; }
+      if (!on || skip) { if (!on && f.posed && f.posed.startsWith('walk') && U[id].hp > 0) setPose(id, null); return; }
+      const step = (run ? 300 : 440) / speed;
+      if (hasPose(id, 'walk1')) { let n = 0; setPose(id, 'walk1'); f.gaitEv = S.time.addEvent({ delay: step / 2, loop: true, callback: () => setPose(id, ++n % 2 ? 'walk2' : 'walk1') }); }
+      f.bob = S.tweens.add({ targets: f.b, y: -f.bw * (run ? .045 : .03), angle: f.dir * (run ? 4 : 2), duration: step / 2, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    async function walkTo(id, x, y, ms, o = {}) {
+      const f = F[id], tok = {}; f.walkTok = tok; f.walking = true;
+      if (f.move) f.move.stop();
+      gait(id, true, o.run);
+      const puff = !skip && !LOW ? S.time.addEvent({ delay: (o.run ? 110 : 200) / speed, loop: true, callback: () => dust(f.c.x, f.c.y, 2) }) : null;
+      if (skip) { f.c.setPosition(x, y); }
+      else await new Promise(r => { f.move = S.tweens.add({ targets: f.c, x, y, duration: Math.max(1, ms / speed), ease: o.ease || 'Linear', onComplete: r, onStop: r, onUpdate: () => f.c.setDepth(f.c.y + (f.lift || 0)) }); });
+      puff && puff.remove(); if (f.walkTok === tok) gait(id, false);
+    }
+    async function runTo(id, tid) {
+      const f = F[id], t = F[tid];
+      const tx = t.c.x - f.dir * t.bw * .55, ty = t.c.y + 1;
+      f.lift = 5; f.busy = true;
+      const dist = Math.hypot(tx - f.c.x, ty - f.c.y) / K, ms = Math.max(280, Math.min(700, dist * 1.4));
+      await walkTo(id, tx, ty, ms, { run: true, ease: 'Sine.easeIn' });
+      return async () => { await walkTo(id, f.hx, f.hy, ms * 1.15, { ease: 'Sine.easeInOut' }); f.lift = 0; f.c.setDepth(f.hy); f.busy = false; };
+    }
+
+    // ---------- attack bodies ----------
+    async function swing(id, big) {
+      const d = fdir(id), w = big ? 1.35 : 1;
+      if (hasPose(id, 'strike')) posed(id, [['windup', big ? 200 : 150], ['strike', big ? 320 : 260]]);
+      const f = F[id];
+      seq(f.b, [[{ scaleX: 1.04, scaleY: .95 }, (big ? 460 : 360) * .3], [{ scaleX: .97, scaleY: 1.04, x: d * 8 * K }, (big ? 460 : 360) * .3], [{ scaleX: 1, scaleY: 1, x: 0 }, (big ? 460 : 360) * .4]]);
+      await torsoTw(id, [[{ angle: -d * 16 * w }, (big ? 460 : 360) * .35, 'Quad.easeOut'], [{ angle: d * 24 * w }, (big ? 460 : 360) * .27, 'Cubic.easeIn'], [{ angle: 0 }, (big ? 460 : 360) * .38]]);
+    }
+    async function spin(id) {
+      posed(id, [['windup', 120], ['strike', 300]]);
+      const f = F[id], p = pos(id), d = fdir(id);
+      slash(p.x + d * 20 * K, p.y, d, '#ffd9a0', 1.1); S.time.delayedCall(160 / speed, () => { const q = pos(id); slash(q.x + d * 30 * K, q.y + 10 * K, -d, '#ffd9a0', 1); });
+      burst(p.x, p.y, { tex: 'streak', n: 10, sp: [200, 420], life: [200, 380], size: .9, tint: 0xffe0a0, extra: ALONG });
+      await seq(f.b, [[{ scaleX: -1 }, 190, 'Sine.easeInOut'], [{ scaleX: 1 }, 190, 'Sine.easeInOut']]);
+    }
+    async function leap(id) {
+      posed(id, [['windup', 260], ['strike', 300]]);
+      const f = F[id], d = fdir(id);
+      torsoTw(id, [[{ angle: -d * 18 }, 260], [{ angle: d * 22 }, 180], [{ angle: 0 }, 80]]);
+      await seq(f.b, [[{ scaleX: 1.08, scaleY: .9, y: 4 * K }, 80], [{ scaleX: .95, scaleY: 1.06, y: -80 * K }, 210, 'Quad.easeOut'], [{ scaleX: 1.12, scaleY: .86, y: 0 }, 160, 'Quad.easeIn'], [{ scaleX: 1, scaleY: 1 }, 80]]);
+      if (!skip) { const ft = pos(id, 'feet'); shake(7); punch(.8); dust(ft.x + d * 30 * K, ft.y, 12); crack(ft.x + d * 40 * K, ft.y, 60); ring(ft.x + d * 40 * K, ft.y, '#ffe0a0', 100, 380, .35); }
+    }
+    async function bash(id) {
+      posed(id, [['windup', 170], ['strike', 280]]);
+      const f = F[id], d = fdir(id);
+      torsoTw(id, [[{ angle: -d * 10 }, 170], [{ angle: d * 14 }, 120], [{ angle: 0 }, 130]]);
+      await seq(f.b, [[{ x: -d * 12 * K }, 170], [{ x: d * 26 * K, scaleX: 1.06, scaleY: 1.06 }, 110, 'Quad.easeIn'], [{ x: 0, scaleX: 1, scaleY: 1 }, 140]]);
+      if (!skip) { const p = pos(id); ring(p.x + d * 50 * K, p.y, '#cfe0ff', 80, 320, .6); burst(p.x + d * 50 * K, p.y, { n: 8, tint: 0xcfe0ff, sp: [120, 260] }); }
+    }
+    async function drawBow(id) {
+      posed(id, [['windup', 300], ['strike', 260]]);
+      const f = F[id], d = fdir(id);
+      torsoTw(id, [[{ angle: -d * 12 }, 290], [{ angle: d * 6 }, 70], [{ angle: 0 }, 70]]);
+      await seq(f.b, [[{ x: -d * 9 * K, scaleX: 1.02, scaleY: .98 }, 290], [{ x: 0, scaleX: 1, scaleY: 1 }, 130]]);
+    }
+    function rune(x, y, color, size, ms) {
+      if (skip) return; const r = S.add.image(x, y, 'rune').setTint(col(color)).setBlendMode('ADD').setDepth(y - 2).setScale(.1 * K, .035 * K).setAlpha(0);
+      S.tweens.add({ targets: r, scaleX: size * K / 128, scaleY: size * K / 128 * .34, alpha: .95, duration: 220 / speed, ease: 'Back.easeOut' });
+      S.tweens.add({ targets: r, angle: 160, duration: ms / speed });
+      S.tweens.add({ targets: r, alpha: 0, delay: ms * .7 / speed, duration: ms * .3 / speed, onComplete: () => r.destroy() });
+    }
+    async function castPose(id, color) {
+      posed(id, [['windup', 240], ['strike', 260]]);
+      const f = F[id], ft = pos(id, 'feet');
+      rune(ft.x, ft.y, color, 52, 700);
+      burst(ft.x, ft.y - f.bw * .2, { n: 8, tint: col(color), sp: [20, 60], ang: [250, 290], life: [400, 700], size: .25, grav: -60 });
+      torsoTw(id, [[{ angle: -fdir(id) * 8 }, 230], [{ angle: 0 }, 150]]);
+      await seq(f.b, [[{ y: -9 * K, scaleY: 1.03 }, 230], [{ y: 0, scaleY: 1 }, 150]]);
+    }
+    function ghosts(id, ms) {
+      if (skip) return; const f = F[id];
+      for (let i = 0; i < 5; i++) S.time.delayedCall(i * ms / 5 / speed, () => {
+        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, f.legs.texture.key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip)
+          .setTintFill(0x9a70ff).setAlpha(.5).setBlendMode('ADD').setDepth(f.c.depth - 1);
+        tw(g, { alpha: 0 }, 360).then(() => g.destroy());
+      });
+    }
+
+    // ---------- getting hit / dying ----------
+    async function hitFx(h, attacker, kind) {
+      const f = F[h.id], p = pos(h.id), d = fdir(h.id);
+      const C = kind === 'ice' ? 0xbfeaff : kind === 'fire' ? 0xffa040 : kind === 'shadow' ? 0xc08aff : kind === 'bolt' ? 0xfff27a : h.crit ? 0xffd24a : 0xff9a6a;
+      if (!skip) {
+        burst(p.x, p.y, { n: h.crit ? 22 : 12, tint: [C, 0xffffff], sp: [120, h.crit ? 460 : 320], life: [200, 480], size: .32 });
+        burst(p.x, p.y, { tex: 'streak', n: h.crit ? 10 : 5, tint: C, sp: [260, 560], life: [120, 260], size: .8, extra: ALONG });
+        if (kind === 'fire') burst(p.x, p.y, { n: 16, tint: [0xff6a1a, 0xffc04a, 0xff3a0a], sp: [40, 160], life: [400, 800], size: .7, end: .2, grav: -260 });
+        else if (kind === 'ice') burst(p.x, p.y, { tex: 'shard', n: 10, tint: 0xd8f4ff, sp: [120, 300], life: [300, 600], size: .5, rot: true, blend: 'NORMAL', grav: 500 });
+        else if (kind === 'bolt') burst(p.x, p.y, { tex: 'star', n: 10, tint: 0xfff6a0, sp: [100, 380], life: [150, 380], size: .9 });
+        else if (kind === 'shadow') burst(p.x, p.y, { tex: 'smoke', n: 14, tint: 0x7a3aff, sp: [40, 160], life: [400, 800], size: .9, end: 1.4 });
+        else slash(p.x, p.y, -d, h.crit ? '#ffd24a' : '#ffe6c0', h.crit ? 1.25 : 1);
+      }
+      number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+      h.crit ? SX().crit() : SX().hit();
+      if (!skip) {
+        flash(h.id, 0xffffff, h.crit ? 110 : 80);
+        if (hasPose(h.id, 'hurt') && !f.walking && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);
+        torsoTw(h.id, [[{ angle: -d * (h.crit ? 16 : 9) }, h.crit ? 100 : 75, 'Quad.easeOut'], [{ angle: 0 }, h.crit ? 320 : 225]]);
+        seq(f.b, [[{ x: -d * (h.crit ? 26 : 13) * K }, 90, 'Quad.easeOut'], [{ x: 0 }, 210]]);
+      }
+      if (h.crit) { shake(10); ring(p.x, p.y, '#ffd24a', 150, 420); punch(1); await sleep(Math.round(70 / speed)); }
+      setBars(h.id);
+      if (h.dead) die(h.id);
+    }
+    function die(id) {
+      const f = F[id]; f.dead = true; if (f.idle) f.idle.pause(); f.glow.pause(); f.halo.setAlpha(0);
+      if (hasPose(id, 'hurt')) setPose(id, 'hurt');
+      SX().death(); drawBars(id);
+      if (skip) { f.b.setAngle(-f.dir * 80).setAlpha(.35); f.shadow.setAlpha(.15); return; }
+      const p = pos(id), ft = pos(id, 'feet');
+      dust(ft.x, ft.y, 12); ring(p.x, p.y, '#d8c8a0', 130, 700);
+      burst(p.x, p.y - f.bw * .2, { n: 14, tint: [0xc8d0ff, 0xffffff], sp: [10, 60], ang: [240, 300], life: [800, 1300], size: .35, grav: -90 });
+      tw(f.b, { angle: -f.dir * 80, y: 6 * K, alpha: .35 }, 600, 'Quad.easeIn');
+      tw(f.shadow, { alpha: .12 }, 600);
+      const soul = S.add.image(p.x, p.y, 'dot').setTint(0xdfe6ff).setBlendMode('ADD').setDepth(9400).setScale(.6 * K);
+      tw(soul, { y: p.y - 160 * K, scale: 1.3 * K, alpha: 0 }, 1100, 'Sine.easeOut').then(() => soul.destroy());
+    }
+
+    // ---------- projectiles ----------
+    async function shoot(fromId, toId, type, color, o = {}) {
+      if (skip) return;
+      const a = pos(fromId), b = pos(toId), C = col(color), z = (o.size || 1) * K;
+      const arc = (type === 'arrow' ? -40 : type === 'fireball' ? -80 : -18) * K;
+      let obj;
+      if (type === 'arrow') obj = S.add.image(a.x, a.y, 'arrow').setScale(z * .9).setTint(0xffffff);
+      else { obj = S.add.container(a.x, a.y, [S.add.image(0, 0, 'dot').setTint(C).setBlendMode('ADD').setScale(z * (type === 'fireball' ? 1.1 : .8)), S.add.image(0, 0, 'core').setScale(z * .45).setBlendMode('ADD')]); }
+      obj.setDepth(9300);
+      const trail = S.add.particles(0, 0, type === 'fireball' ? 'dot' : type === 'arrow' ? 'streak' : 'dot', {
+        follow: obj, frequency: type === 'arrow' ? 18 : 12, lifespan: type === 'fireball' ? 420 : 260, speed: { min: 0, max: 30 * K },
+        scale: { start: (type === 'fireball' ? .7 : type === 'arrow' ? .5 : .45) * z, end: 0 }, alpha: { start: type === 'arrow' ? .6 : .9, end: 0 },
+        tint: type === 'fireball' ? [0xff8a2a, 0xffc04a, 0xff4a0a] : C, blendMode: 'ADD',
+      }).setDepth(9290);
+      const ms = (o.ms || 360) / speed;
+      await new Promise(r => S.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: tt => {
+        const t = tt.getValue(), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t + arc * Math.sin(Math.PI * t);
+        if (type === 'arrow') obj.setRotation(Math.atan2(b.y - a.y + arc * Math.PI * Math.cos(Math.PI * t), b.x - a.x));
+        obj.setPosition(x, y);
+      }, onComplete: r }));
+      obj.destroy(); trail.stop(); S.time.delayedCall(500, () => trail.destroy());
+      if (type !== 'arrow') { burst(b.x, b.y, { n: 14, tint: [C, 0xffffff], sp: [80, 260], size: .4 }); ring(b.x, b.y, color, 90, 380); }
+    }
+
+    // ---------- supers ----------
+    function banner(u, name) {
+      if (skip) return Promise.resolve();
+      SX().super();
+      if (A.has && A.has(u.key)) {
+        const c = spawn('cutin ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="cbg"></span><span class="cart">${A.art(u.key)}</span><span class="ctxt"><small>${u.name}</small><b>${name}</b></span>`);
+        c.style.setProperty('--c', u.color);
+        const dx = u.side === 'a' ? -1 : 1;
+        anim(c.querySelector('.cart'), [{ transform: `translateX(${dx * 60}%) scale(.9)`, opacity: 0 }, { transform: 'translateX(0) scale(1)', opacity: 1, offset: .2 }, { transform: `translateX(${-dx * 6}%) scale(1.04)`, opacity: 1, offset: .8 }, { transform: `translateX(${-dx * 40}%) scale(1.06)`, opacity: 0 }], 1150);
+        anim(c.querySelector('.cbg'), [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)', offset: .15 }, { transform: 'scaleY(1)', offset: .85 }, { transform: 'scaleY(0)' }], 1150);
+        kill(c, anim(c.querySelector('.ctxt'), [{ opacity: 0, transform: `translateX(${-dx * 30}px)` }, { opacity: 1, transform: 'translateX(0)', offset: .25 }, { opacity: 1, offset: .8 }, { opacity: 0 }], 1150));
+      }
+      return sleep(Math.round(650 / speed));
+    }
+    async function focus(id, on) {
+      if (skip) return;
+      const f = F[id];
+      if (on) {
+        f.c.setDepth(9100);
+        const z = 1.12; zoomBase = z;
+        cam.pan(Phaser.Math.Clamp(f.c.x, W / 2 / z, W - W / 2 / z), Phaser.Math.Clamp(f.c.y - f.bw * .45, H / 2 / z, H - H / 2 / z), 260 / speed, 'Sine.easeOut', true);
+        S.tweens.add({ targets: cam, zoom: z, duration: 260 / speed, ease: 'Sine.easeOut' });
+        await tw(dimR, { alpha: .5 }, 260);
+      } else {
+        zoomBase = 1; cam.pan(W / 2, H / 2, 300 / speed, 'Sine.easeInOut', true);
+        S.tweens.add({ targets: cam, zoom: 1, duration: 300 / speed, ease: 'Sine.easeInOut' });
+        await tw(dimR, { alpha: 0 }, 300);
+        f.c.setDepth(f.c.y);
+      }
+    }
+    async function powerUp(id) {
+      if (skip) return;
+      const f = F[id], u = U[id], ft = pos(id, 'feet'), C = col(u.color);
+      posed(id, [['cast', 900]]);
+      rune(ft.x, ft.y, u.color, 110, 1500);
+      // a column of light and energy sucked upward around the hero
+      const pil = S.add.image(ft.x, ft.y, 'beam').setOrigin(.5, 1).setTint(C).setBlendMode('ADD').setDepth(9150).setDisplaySize(f.bw * .2, f.bw * 1.8).setAlpha(0);
+      seq(pil, [[{ displayWidth: f.bw * .9, alpha: .75 }, 260, 'Quad.easeOut'], [{ displayWidth: f.bw * .2, alpha: 0 }, 520, 'Quad.easeIn']]).then(() => pil.destroy());
+      const aura = S.add.particles(0, 0, 'dot', { x: { min: ft.x - f.bw * .35, max: ft.x + f.bw * .35 }, y: ft.y, speedY: { min: -260 * K, max: -120 * K }, speedX: { min: -20 * K, max: 20 * K },
+        lifespan: 700, scale: { start: .3 * K, end: 0 }, tint: [C, 0xffffff], blendMode: 'ADD', frequency: 18 }).setDepth(9160);
+      S.time.delayedCall(800 / speed, () => { aura.stop(); S.time.delayedCall(800, () => aura.destroy()); });
+      try { if (f.torso.preFX) { f.fx = [f.torso, f.legs, f.pose].map(i => i.preFX.addGlow(C, 6, 0, false, .1, 12)); } } catch { f.fx = null; }
+      torsoTw(id, [[{ angle: -fdir(id) * 12 }, 270], [{ angle: fdir(id) * 10 }, 210], [{ angle: 0 }, 120]]);
+      await seq(f.b, [[{ y: -26 * K, scaleX: 1.1, scaleY: 1.1 }, 260, 'Quad.easeOut'], [{ y: 0, scaleX: 1, scaleY: 1 }, 260, 'Quad.easeIn']]);
+      if (!skip) { dust(ft.x, ft.y, 10); ring(ft.x, ft.y, u.color, 140, 450, .35); }
+    }
+    function unglow(id) { const f = F[id]; if (f.fx) { [f.torso, f.legs, f.pose].forEach(i => { try { i.preFX.clear(); } catch {} }); f.fx = null; } }
+
+    const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
+    async function meteor(t, color = '#ff7a2a') {
+      if (skip) return; const b = pos(t.id), C = col(color);
+      const m = S.add.container(b.x - 260 * K, -60 * K, [S.add.image(0, 0, 'dot').setTint(C).setBlendMode('ADD').setScale(2.2 * K), S.add.image(0, 0, 'core').setScale(1.1 * K).setBlendMode('ADD')]).setDepth(9300);
+      const tr = S.add.particles(0, 0, 'dot', { follow: m, frequency: 8, lifespan: 500, speed: { min: 10 * K, max: 60 * K }, scale: { start: 1.3 * K, end: 0 }, tint: [0xff6a1a, 0xffc04a, 0xff3a0a], blendMode: 'ADD' }).setDepth(9290);
+      await tw(m, { x: b.x, y: b.y }, 420, 'Quad.easeIn');
+      m.destroy(); tr.stop(); S.time.delayedCall(600, () => tr.destroy());
+      const ft = pos(t.id, 'feet');
+      ring(b.x, b.y, color, 170, 450); burst(b.x, b.y, { n: 30, tint: [0xff6a1a, 0xffc04a, 0xffffff], sp: [120, 520], life: [300, 800], size: .55, grav: 300 });
+      dust(ft.x, ft.y, 12); crack(ft.x, ft.y, 80); shake(9); punch(1.2);
+    }
+    async function lightning(t) {
+      if (skip) return; const b = pos(t.id); const g = S.add.graphics().setDepth(9350).setBlendMode('ADD');
+      const pts = [[b.x + rnd(-40, 40) * K, -10]]; for (let y = 40 * K; y < b.y; y += 40 * K) pts.push([pts[pts.length - 1][0] + rnd(-28, 28) * K, y]); pts.push([b.x, b.y]);
+      const drawBolt = () => { g.clear(); for (const [lw, a, c] of [[16 * K, .3, 0xfff27a], [7 * K, .7, 0xfffbd0], [3 * K, 1, 0xffffff]]) { g.lineStyle(lw, c, a); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => g.lineTo(p[0], p[1])); g.strokePath(); } };
+      drawBolt(); screenFlash('#fff8c0', 200, .35); punch(1);
+      burst(b.x, b.y, { tex: 'star', n: 14, tint: 0xfff6a0, sp: [100, 420], life: [150, 380], size: .9 });
+      await seq(g, [[{ alpha: .2 }, 90], [{ alpha: 1 }, 60], [{ alpha: 0 }, 170]]); g.destroy();
+    }
+    async function iceSpike(t) {
+      if (skip) return; const b = pos(t.id, 'feet');
+      const spikes = [-.3, 0, .28].map((o, i) => S.add.image(b.x + o * F[t.id].bw, b.y + 2, 'shard').setOrigin(.5, 1).setTint(0xd8f4ff).setDepth(b.y + 2).setScale(K * (i === 1 ? 1.5 : 1), 0));
+      await Promise.all(spikes.map((s, i) => tw(s, { scaleY: K * (i === 1 ? 1.6 : 1) }, 220 + i * 40, 'Back.easeOut')));
+      burst(b.x, b.y - F[t.id].bw * .3, { tex: 'shard', n: 10, tint: 0xd8f4ff, sp: [120, 300], life: [300, 600], size: .4, rot: true, blend: 'NORMAL', grav: 500 });
+      Promise.all(spikes.map(s => tw(s, { alpha: 0 }, 400))).then(() => spikes.forEach(s => s.destroy()));
+    }
+    const MELEE = { kesh: 'spin', sable: 'dash', goran: 'leap', bram: 'bash', tor: 'bash', arkos: 'bash', troll: 'leap', wolf: 'dash' };
+
+    async function playSkill(ev) {
+      const u = U[ev.src], kind = FX_KIND[u.key] || ev.kind;
+      await focus(u.id, true);
+      banner(u, ev.name);
+      await powerUp(u.id);
+      if (!skip) tw(dimR, { alpha: .18 }, 250);
+      // your own supers play in slow motion for a moment, like Hero Wars
+      const sp = speed; if (u.side === 'a' && !skip) speed = sp * .6;
+      F[u.id].busy = true;
+      try { await skillBody(ev, u, kind); } finally { speed = sp; unglow(u.id); F[u.id].busy = false; }
+    }
+    async function skillBody(ev, u, kind) {
+      const hits = ev.hits || [];
+      if (ev.kind === 'heal_team') {
+        SX().heal(); screenFlash('#fff6c0', 400, .22);
+        await Promise.all(ev.heals.map(async (h, i) => {
+          await sleep(i * 70); if (skip) { setBars(h.id); return; } const ft = pos(h.id, 'feet'), f = F[h.id];
+          const pil = S.add.image(ft.x, ft.y, 'beam').setOrigin(.5, 1).setTint(0xfff0a0).setBlendMode('ADD').setDepth(9200).setDisplaySize(1, f.bw * 1.6).setAlpha(0);
+          seq(pil, [[{ displayWidth: f.bw * .7, alpha: .85 }, 240], [{ displayWidth: f.bw * .15, alpha: 0 }, 560]]).then(() => pil.destroy());
+          burst(ft.x, ft.y - f.bw * .2, { tex: 'plus', n: 7, tint: 0x8aff8a, sp: [20, 50], ang: [260, 280], life: [700, 1000], size: .6, grav: -120, blend: 'NORMAL' });
+          burst(ft.x, ft.y - f.bw * .3, { n: 12, tint: [0xfff0a0, 0x8aff8a], sp: [20, 90], ang: [230, 310], life: [500, 900], size: .3, grav: -140 });
+          number(h.id, '+' + h.amt, 'heal'); setBars(h.id);
+        }));
+      } else if (ev.kind === 'shield_team' || ev.kind === 'self_shield') {
+        await Promise.all(ev.shields.map(async (h, i) => {
+          await sleep(i * 70); if (skip) { setBars(h.id); return; } const p = pos(h.id), f = F[h.id];
+          const dome = S.add.image(p.x, p.y + f.bw * .05, 'disc').setTint(0x9fd8ff).setBlendMode('ADD').setDepth(f.c.depth + 1).setScale(.2 * f.bw / 128).setAlpha(0);
+          seq(dome, [[{ scale: 1.05 * f.bw / 128, alpha: .9 }, 330, 'Back.easeOut'], [{ alpha: .5 }, 300], [{ alpha: 0, scale: 1.1 * f.bw / 128 }, 350]]).then(() => dome.destroy());
+          burst(p.x, p.y, { tex: 'star', n: 8, tint: 0xcfeeff, sp: [60, 160], size: .6 });
+          number(h.id, '🛡 ' + h.amt, 'shield'); setBars(h.id);
+        }));
+      } else if (ev.kind === 'buff_team') {
+        await Promise.all(ev.shields.map(async (h, i) => {
+          await sleep(i * 70); if (skip) return; const ft = pos(h.id, 'feet'), f = F[h.id];
+          ring(ft.x, ft.y - 4, '#ffb04a', 110, 600, .35);
+          burst(ft.x, ft.y - f.bw * .3, { n: 16, tint: [0xffb04a, 0xffe08a], sp: [30, 90], ang: [250, 290], life: [500, 900], size: .35, grav: -200 });
+          number(h.id, 'ATK +' + h.buff + '%', 'buff');
+        }));
+      } else if (kind === 'meteor') {
+        screenFlash('#ff7a2a', 400, .2);
+        await Promise.all(hits.map(async (h, i) => { await sleep(i * 120); await meteor(h); await hitFx(h, u, 'fire'); }));
+        shake(12, 400);
+      } else if (kind === 'fireball') {
+        await Promise.all(hits.map(async (h, i) => { await sleep(i * 90); await shoot(u.id, h.id, 'fireball', '#ff8a2a', { size: 1.4 }); await hitFx(h, u, 'fire'); }));
+      } else if (kind === 'breath') {
+        const a = pos(u.id, 'head'), d = fdir(u.id);
+        if (!skip) {
+          const fl = S.add.particles(a.x + d * 30 * K, a.y + 20 * K, 'dot', { angle: { min: d > 0 ? -12 : 168, max: d > 0 ? 22 : 202 }, speed: { min: 380 * K, max: 620 * K }, lifespan: 700,
+            scale: { start: .5 * K, end: 2.2 * K }, alpha: { start: 1, end: 0 }, tint: [0xff6a1a, 0xffc04a, 0xff3a0a, 0xffffff], blendMode: 'ADD', frequency: 6 }).setDepth(9300);
+          await sleep(650); fl.stop(); S.time.delayedCall(800, () => fl.destroy());
+        }
+        await Promise.all(hits.map(h => hitFx(h, u, 'fire'))); shake(12, 420);
+      } else if (kind === 'lightning') {
+        for (const h of hits) { await lightning(h); await hitFx(h, u, 'bolt'); }
+        shake(10);
+      } else if (kind === 'ice') {
+        screenFlash('#bfeaff', 500, .25);
+        await Promise.all(hits.map(async (h, i) => {
+          await sleep(i * 100); await iceSpike(h); await hitFx(h, u, 'ice');
+          const f = F[h.id]; if (U[h.id].hp > 0 && !skip) { f.frozen = true; f.idle.pause(); [f.legs, f.torso, f.pose].forEach(x => x.setTint(0x9fdcff)); S.time.delayedCall(2500 / speed, () => { f.frozen = false; if (!f.dead) f.idle.resume(); [f.legs, f.torso, f.pose].forEach(x => x.clearTint()); }); }
+        }));
+      } else if (kind === 'sand') {
+        const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
+        swing(u.id, true);
+        if (!skip) { const p = pos(u.id, 'feet'), d = fdir(u.id);
+          const sw = S.add.particles(p.x, p.y - F[u.id].bw * .2, 'smoke', { angle: { min: d > 0 ? -25 : 155, max: d > 0 ? 10 : 205 }, speed: { min: 300 * K, max: 600 * K }, lifespan: 600,
+            scale: { start: .6 * K, end: 2 * K }, alpha: { start: .8, end: 0 }, tint: [0xe0c080, 0xc8a060], frequency: 10 }).setDepth(9300);
+          await sleep(450); sw.stop(); S.time.delayedCall(700, () => sw.destroy()); }
+        await Promise.all(hits.map(h => hitFx(h, u))); shake(10);
+        if (back) await back();
+      } else if (kind === 'arrowrain') {
+        await Promise.all(hits.map(async (h, i) => {
+          if (!skip) for (let n = 0; n < 5; n++) {
+            const b = pos(h.id), ar = S.add.image(b.x - 90 * K + n * 16 * K, -30 * K, 'arrow').setScale(.8 * K).setAngle(62).setDepth(9300);
+            S.tweens.add({ targets: ar, x: b.x - 14 * K + n * 8 * K, y: b.y + rnd(-10, 20) * K, delay: (i * 60 + n * 70) / speed, duration: 300 / speed, ease: 'Quad.easeIn', onComplete: () => { burst(ar.x, ar.y, { n: 4, tint: 0x3ac8c0, sp: [60, 160], size: .25 }); ar.destroy(); } });
+          }
+          await sleep(380 + i * 60); await hitFx(h, u);
+        }));
+      } else if (kind === 'bigarrow') {
+        for (const h of hits) { await shoot(u.id, h.id, 'arrow', '#9fffb0', { size: 2.2, ms: 260 }); await hitFx(h, u); }
+        shake(8);
+      } else if (kind === 'shadowstep' && hits[0]) {
+        const h = hits[0], f = F[u.id];
+        if (!skip) burst(f.c.x, f.c.y - f.bw * .4, { tex: 'smoke', n: 18, tint: 0x5a2aaa, sp: [40, 160], life: [400, 700], size: .9, end: 1.6 });
+        await tw(f.b, { alpha: 0 }, 160);
+        const back = await runTo(u.id, h.id);
+        await tw(f.b, { alpha: 1 }, 120);
+        swing(u.id, true);
+        if (!skip) { const p = pos(h.id); slash(p.x, p.y, 1, '#c08aff', 1.5, 45); slash(p.x, p.y, -1, '#c08aff', 1.5, -45); }
+        await sleep(120); await hitFx(h, u, 'shadow');
+        await back();
+      } else if (kind === 'quake') {
+        const back = hits[0] ? await runTo(u.id, hits[0].id) : null;
+        await swing(u.id, true);
+        const ft = pos(u.id, 'feet'); ring(ft.x, ft.y, '#c8a060', 320, 600, .35); crack(ft.x, ft.y, 120); dust(ft.x, ft.y, 18);
+        shake(16, 500);
+        await Promise.all(hits.map(h => hitFx(h, u)));
+        if (back) await back();
+      } else {
+        for (const h of hits) {
+          if (isRanged(u)) { await shoot(u.id, h.id, 'orb', u.color, { size: 1.8 }); }
+          else { const back = await runTo(u.id, h.id); await swing(u.id, true); await hitFx(h, u); await back(); continue; }
+          await hitFx(h, u);
+        }
+      }
+      await sleep(250);
+      await focus(u.id, false);
+    }
+
+    async function playAttack(ev) {
+      const u = U[ev.src], h = ev.hits && ev.hits[0];
+      if (!h) return;
+      const f = F[u.id]; f.busy = true; if (f.shufTok) { f.shufTok = null; }
+      if (isRanged(u)) {
+        SX().shoot();
+        const type = u.role === 'archer' ? 'arrow' : u.key === 'imp' ? 'fireball' : u.key === 'wraith' ? 'wisp' : 'orb';
+        const c2 = u.role === 'archer' ? '#f0e6c0' : u.key === 'shaman' ? '#7aff9a' : u.key === 'imp' ? '#ff8a2a' : u.key === 'wraith' ? '#9af0ff' : u.role === 'healer' ? '#ffe27a' : u.color;
+        if (u.role === 'archer') await drawBow(u.id); else if (u.side === 'a') await castPose(u.id, c2); else await swing(u.id);
+        if (!skip) { const m = pos(u.id); burst(m.x, m.y, { n: 8, tint: col(c2), sp: [40, 140], size: .3 }); ring(m.x, m.y, c2, 60, 240); }
+        await shoot(u.id, h.id, type, c2);
+        await hitFx(h, u);
+      } else {
+        await tw(f.b, { scaleX: 1.06, scaleY: .92 }, 120);
+        const style = MELEE[u.key] || (u.role === 'tank' ? 'bash' : null);
+        if (style === 'dash') ghosts(u.id, 380);
+        const back = await runTo(u.id, h.id);
+        tw(f.b, { scaleX: 1, scaleY: 1 }, 80);
+        if (style === 'spin') await spin(u.id);
+        else if (style === 'leap') await leap(u.id);
+        else if (style === 'bash') await bash(u.id);
+        else await swing(u.id, u.key === 'troll' || u.key === 'drake');
+        await hitFx(h, u);
+        await sleep(80);
+        await back();
+      }
+      f.busy = false;
+    }
+
+    // ---------- opening ----------
+    st.units.forEach(u => setBars(u.id));
+    if (!skip) {
+      // both teams march onto the field
+      await Promise.all(st.units.map(async (u, i) => {
+        const f = F[u.id]; f.c.x = f.hx - f.dir * W * .45;
+        await sleep(i % 5 * 90);
+        await walkTo(u.id, f.hx, f.hy, 1100, { ease: 'Sine.easeOut' });
+      }));
+      const t = spawn('endtitle fight', stageRect().width / 2, stageRect().height * .4, 'FIGHT!');
+      window.Sfx && Sfx.super();
+      shake(4, 200);
+      await anim(t, [{ transform: 'translate(-50%,-50%) scale(3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .25 }, { transform: 'translate(-50%,-50%) scale(1.05)', opacity: 1, offset: .7 }, { transform: 'translate(-50%,-50%) scale(1.4)', opacity: 0 }], 900);
+      t.remove();
+    }
+    await sleep(300);
+    // idle fighters shuffle a step forward or back between blows so the field stays alive
+    const shuffle = S.time.addEvent({ delay: 700, loop: true, callback: () => {
+      if (skip || document.hidden) return;
+      const idle = st.units.filter(u => { const f = F[u.id]; return u.hp > 0 && !f.busy && !f.walking && !f.frozen && !f.shufTok; });
+      const u = idle[Math.floor(Math.random() * idle.length)]; if (!u) return;
+      const f = F[u.id], tok = {}; f.shufTok = tok; const d = (Math.random() < .5 ? -1 : 1) * rnd(14, 28) * K;
+      walkTo(u.id, f.hx + d, f.hy, 380).then(() => f.shufTok === tok && !f.busy && walkTo(u.id, f.hx, f.hy, 420)).then(() => { if (f.shufTok === tok) f.shufTok = null; });
+    } });
+    const waitIdle = async id => { const f = F[id]; f.shufTok = null; if (f.move && f.move.isPlaying()) { f.move.stop(); } if (f.walking) gait(id, false); f.c.setPosition(f.c.x, f.hy); };
+
+    // ---------- main loop ----------
+    while (!st.over) {
+      const ready = st.units.filter(u => u.side === 'a' && u.hp > 0 && u.energy >= 100 && (auto || skip || taps.has(u.id)));
+      for (const u of ready) {
+        taps.delete(u.id); $('#p_' + u.id).classList.remove('tapped');
+        const at = st.step, ev = E.cast(st, u);
+        if (ev) { casts.push({ at, unit: u.id }); await waitIdle(u.id); await playSkill(ev); setBars(u.id); }
+        if (st.over) break;
+      }
+      if (st.over) break;
+      const ev = E.step(st, false);
+      if (ev) { await waitIdle(ev.src); if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src); }
+      await sleep(60);
+    }
+    shuffle.remove();
+
+    // ---------- victory / defeat ----------
+    if (!skip) {
+      const winners = st.units.filter(u => u.side === (st.win ? 'a' : 'e') && u.hp > 0);
+      await Promise.all(winners.map(u => { const f = F[u.id]; f.hx += f.dir * W * .06; return walkTo(u.id, f.hx, f.hy, 600); }));
+      winners.forEach((u, i) => { const f = F[u.id]; S.tweens.add({ targets: f.b, y: -30 * K, duration: 220, yoyo: true, repeat: 1, delay: i * 80, ease: 'Quad.easeOut' }); if (hasPose(u.id, 'cast')) S.time.delayedCall(i * 80, () => setPose(u.id, 'cast')); });
+      if (st.win) { for (let i = 0; i < 4; i++) S.time.delayedCall(i * 220, () => burst(rnd(.2, .8) * W, rnd(.15, .4) * H, { tex: 'star', n: 24, tint: [0xffe14a, 0xffffff, 0x8affc8, 0xff8ad8], sp: [80, 320], life: [700, 1200], size: .7, grav: 220, rot: true })); }
+      SX()[st.win ? 'win' : 'lose']();
+      const t = spawn('endtitle ' + (st.win ? 'win' : 'lose'), stageRect().width / 2, stageRect().height * .38, st.win ? 'VICTORY' : 'DEFEAT');
+      let starsEl = null;
+      if (st.win) {
+        const mine = st.units.filter(u => u.side === 'a'), alive = mine.filter(u => u.hp > 0).length;
+        const n = alive === mine.length ? 3 : alive * 2 >= mine.length ? 2 : 1;
+        starsEl = spawn('endstars', stageRect().width / 2, stageRect().height * .38 + 70, [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join(''));
+        for (let i = 0; i < n; i++) setTimeout(() => window.Sfx && Sfx.coin(i * 3), 500 + i * 260);
+      }
+      await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], st.win ? 1700 : 1300);
+      t.remove(); starsEl && starsEl.remove();
+    }
+    $('#battle').classList.add('hidden');
+    fxl.innerHTML = ''; if (window.Sfx) Sfx.music('menu');
+    S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true);
+    return casts;
+  }
+
+  // Phaser when it is available and starts; otherwise the older page-element battle.
+  window.playBattle = async function (start) {
+    if (window.Phaser && !/[?&]classic\b/.test(location.search)) {
+      try { return await playBattlePhaser(start); }
+      catch (e) { console.warn('Phaser battle failed, using classic view', e); $('#stage').classList.remove('phaser'); }
+    }
+    return playBattleDom(start);
+  };
+})();

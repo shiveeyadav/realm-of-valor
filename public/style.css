@@ -464,3 +464,8 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .ft.herofoe .ft-sprite img.poseimg{transform:scaleX(-1)}
 .ft.frozen .ft-sprite img.poseimg{filter:hue-rotate(160deg) saturate(.5) brightness(1.4)}
 .ft-sprite.flash img.poseimg{animation:hitflash .28s}
+
+/* Phaser battle: the canvas replaces the page-element background, fighters and dimmer */
+.stage canvas.pcv{position:absolute;left:0;top:0;width:100%!important;height:100%!important;margin:0!important;z-index:1;touch-action:manipulation}
+.stage:not(.phaser) canvas.pcv{display:none}
+.stage.phaser .bgl,.stage.phaser .world,.stage.phaser .dim{display:none}

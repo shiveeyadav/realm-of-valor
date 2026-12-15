@@ -2,7 +2,7 @@
 // Uses globals from app.js: $, toast, speed, skip, auto, wait.
 let POSES = null; // painted battle poses per hero (public/art/pose/poses.json)
 async function loadPoses() { if (POSES) return POSES; try { POSES = await (await fetch('/art/pose/poses.json')).json(); } catch { POSES = {}; } return POSES; }
-async function playBattle(start) {
+async function playBattleDom(start) {
   skip = false;
   await loadPoses();
   const A = window.RovArt, E = window.RovEngine, st = E.create(start.units, start.seed);

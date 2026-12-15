@@ -15,3 +15,10 @@ node server.js          # http://localhost:3000
 PORT=8080 DATA_DIR=/data node server.js
 ```
 Data is stored in `DATA_DIR/db.json`. A `Dockerfile` is included for Shipvolta/Coolify.
+
+## Battle renderer (Phaser 3)
+Battles are drawn with [Phaser 3.90](https://phaser.io) (MIT licence, bundled in `public/vendor/phaser.min.js`, no CDN).
+`public/pbattle.js` builds each fighter as a sprite rig (legs + a breathing torso pivoting at the waist) and swaps in
+the painted RunPod pose frames. It also adds GPU particles, camera shake/zoom/pan on supers, a spotlight dim and smooth 60 fps tweens.
+The fight logic is still `engine.js`, so the server's result check is unchanged.
+If Phaser can't start (very old browser) the older page-element battle in `public/battle.js` is used. Add `?classic` to the URL to force it.

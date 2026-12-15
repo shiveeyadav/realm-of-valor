@@ -178,6 +178,8 @@ const app = {
   get: (p, ...h) => routes.push({ m: 'GET', p, h }),
   post: (p, ...h) => routes.push({ m: 'POST', p, h }),
 };
+// gzip cache for static text files, refreshed when the file changes size
+const GZ = { m: new Map(), get(f, buf) { const c = this.m.get(f); if (c && c.n === buf.length) return c.z; const z = require('zlib').gzipSync(buf); this.m.set(f, { n: buf.length, z }); return z; } };
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 const PUB = path.join(__dirname, 'public');
 function wrapRes(res) {
@@ -204,7 +206,15 @@ const server = http.createServer((req, res) => {
   if (!f.startsWith(PUB)) return res.status(403).end();
   fs.readFile(f, (err, buf) => {
     if (err) return res.status(404).end('Not found');
-    res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream');
+    const ext = path.extname(f);
+    res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
+    // the bundled game engine never changes under the same name: let browsers keep it for a week
+    if (url.pathname.startsWith('/vendor/')) res.setHeader('Cache-Control', 'public, max-age=604800');
+    // text files go out gzip-compressed (Phaser drops from about 1.2 MB to about 300 KB)
+    if (/^\.(js|css|html|json|svg)$/.test(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      res.setHeader('Content-Encoding', 'gzip'); res.setHeader('Vary', 'Accept-Encoding');
+      return res.end(GZ.get(f, buf));
+    }
     res.end(buf);
   });
 });
