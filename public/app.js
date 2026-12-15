@@ -107,14 +107,17 @@ function campaign() {
       <button class="btn" id="daily" ${S.dailyReady ? '' : 'disabled'}>${S.dailyReady ? 'Claim' : 'Claimed'}</button>
     </div>`;
   $('#fight').onclick = fight;
+  // animated layer over the chapter map (clouds, weather, birds, the hero walking the trail)
+  if (window.RovMap && window.Phaser) { const m = document.querySelector('.map'); loadPoses().then(() => { if (m.isConnected) { RovMap.mount(m, { chapter: n.chapter, stage: n.stage, hero: S.team && S.team[0], pts: MAP_PTS }); m.classList.add('live'); } }); }
   $('#solo').onclick = () => { soloMode = !soloMode; localStorage.setItem('rov_solo', soloMode ? '1' : '0'); campaign(); };
   $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); toast(`Collected ${j.collected.gold} gold and ${j.collected.gems} gems`); render(); } catch (e) { toast(e.message); } };
   $('#daily').onclick = async () => { try { const j = await api('daily', {}); toast(`Daily gift: ${j.gift.gold} gold, ${j.gift.gems} gems`); render(); } catch (e) { toast(e.message); } };
 }
 // Painted chapter map: five stages along a trail over the chapter's scenery; boss at the end.
+var MAP_PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
 function chapterMap(n) {
-  const PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
+  const PTS = MAP_PTS;
   const bg = `/art/bg${((n.chapter - 1) % 3) + 1}.jpg`;
   const path = PTS.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
   const done = PTS.slice(0, n.stage - 1).map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ') + (n.stage > 1 ? ` L${PTS[n.stage - 1][0]} ${PTS[n.stage - 1][1]}` : '');

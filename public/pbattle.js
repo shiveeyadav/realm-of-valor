@@ -812,6 +812,24 @@
         await sleep(i % 5 * 90);
         await walkTo(u.id, f.hx, f.hy, 1100, { ease: 'Sine.easeOut' });
       }));
+      // a chapter boss gets an entrance: camera pushes in, the ground shakes, it roars, its name slams in
+      if (boss && !skip) {
+        const f = F[boss.id], z = 1.22;
+        f.c.setDepth(9100); zoomBase = z;
+        cam.pan(Phaser.Math.Clamp(f.c.x, W / 2 / z, W - W / 2 / z), Phaser.Math.Clamp(f.c.y - f.bw * .4, H / 2 / z, H - H / 2 / z), 420, 'Sine.easeInOut', true);
+        S.tweens.add({ targets: cam, zoom: z, duration: 420, ease: 'Sine.easeInOut' });
+        await tw(dimR, { alpha: .45 }, 420);
+        if (hasPose(boss.id, 'cast')) setPose(boss.id, 'cast');
+        torsoTw(boss.id, [[{ angle: -f.dir * 14 }, 220], [{ angle: f.dir * 6 }, 300], [{ angle: 0 }, 300]]);
+        shake(14, 700); screenFlash('#ff3020', 500, .3); SX().death();
+        dust(f.c.x, f.c.y, 20); crack(f.c.x, f.c.y, 110); ring(f.c.x, f.c.y, '#ff6040', 260, 700, .35);
+        burst(f.c.x, f.c.y - f.bw * .5, { n: 30, tint: [0xff4020, 0xffa040], sp: [80, 360], life: [400, 900], size: .5 });
+        const nb = spawn('endtitle bossname', stageRect().width / 2, stageRect().height * .3, `<small>BOSS</small>${boss.name}`);
+        await anim(nb, [{ transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .2 }, { transform: 'translate(-50%,-50%) scale(1.03)', opacity: 1, offset: .8 }, { transform: 'translate(-50%,-50%) scale(1.1)', opacity: 0 }], 1500);
+        nb.remove(); setPose(boss.id, null);
+        zoomBase = 1; cam.pan(W / 2, H / 2, 380, 'Sine.easeInOut', true); S.tweens.add({ targets: cam, zoom: 1, duration: 380 });
+        await tw(dimR, { alpha: 0 }, 380); f.c.setDepth(f.c.y);
+      }
       const t = spawn('endtitle fight', stageRect().width / 2, stageRect().height * .4, 'FIGHT!');
       window.Sfx && Sfx.super();
       shake(4, 200);
