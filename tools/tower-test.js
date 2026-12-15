@@ -10,7 +10,8 @@ let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS '
  for(let i=0;i<40;i++){
    const s=await call('tower/start',{}); if(s.s!==200){ ok('start floor '+(floors+1),false,s.j.error); break; }
    const f=await call('battle/finish',{battleId:s.j.battleId,casts:[]});
-   if(!f.j.win){ ok('loss ends climb',f.j.tower.dead&&f.j.tower.canRevive); 
+   if(!f.j.win && f.j.tower.revived===undefined && globalThis.rv){ ok('second loss ends climb for today',f.j.tower.dead&&!f.j.tower.canRevive); break; }
+   if(!f.j.win){ globalThis.rv=1; ok('loss ends climb',f.j.tower.dead&&f.j.tower.canRevive,JSON.stringify({win:f.j.win,err:f.j.error,dead:f.j.tower&&f.j.tower.dead,fl:floors})); 
      const again=await call('tower/start',{}); ok('cannot climb when fallen',again.s===400);
      const rv=await call('tower/revive',{}); ok('revive',rv.s===200&&!rv.j.tower.dead, rv.j.error||'');
      const rv2=await call('tower/revive',{}); ok('only one revive',rv2.s===400); 

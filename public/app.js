@@ -51,7 +51,9 @@ function welcome(w) {
   $('#mOk').onclick = () => $('#modal').classList.add('hidden');
   localStorage.removeItem('rov_ref');
 }
-function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy].filter(Boolean).join(' · '); }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ITEM_ICON = { blade: '🗡️', plate: '🥋', helm: '⛑️', charm: '📿' };
+function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy, ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
 
 function logout() { token = ''; localStorage.removeItem('rov_token'); $('#game').classList.add('hidden'); $('#auth').classList.remove('hidden'); }
 function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remove('hidden'); renderTop(); render(); }
@@ -74,7 +76,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   render();
 });
 
-function render() { ({ campaign, heroes, team, summon, tower: towerTab, arena, gifts, ranks })[tab](); }
+function render() { ({ campaign, heroes, team, summon, tower: modes, arena, gifts, ranks })[tab](); }
 
 // ---------- campaign ----------
 function fmtTime(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; }
@@ -195,8 +197,9 @@ function flyLoot(rw, from) {
 
 // ---------- heroes ----------
 function heroCard(h, extra = '') {
-  return `<div class="hero ${extra}" data-key="${h.key}">
-    <div class="top2">${av(h)}<div><div class="nm">${h.name}</div><div class="meta"><span class="rar-${h.rarity}">${h.rarity}</span> · ${h.role} · Lv ${h.level}</div><div class="stars">${stars(h.stars)}</div></div></div>
+  const rk = S.ranks && S.ranks[h.rank || 0];
+  return `<div class="hero ${extra}" data-key="${h.key}" style="${rk && h.rank ? `--rk:${rk.color};box-shadow:inset 0 0 0 2px ${rk.color}66` : ''}">
+    <div class="top2">${av(h)}<div><div class="nm">${h.name}</div><div class="meta"><span class="rar-${h.rarity}">${h.rarity}</span> · ${h.role} · Lv ${h.level}</div><div class="stars">${stars(h.stars)}${h.rank ? ` <span class="rkpill" style="--rk:${S.ranks[h.rank].color}">${S.ranks[h.rank].name}</span>` : ''}</div></div></div>
     <div class="stats"><span>HP <b>${fmt(h.hp)}</b></span><span>ATK <b>${fmt(h.atk)}</b></span><span>Armor <b>${h.armor}</b></span><span>Power <b>${fmt(h.power)}</b></span></div>
     <div class="skill"><b>${h.skill.name}</b> — ${h.skill.desc}</div>`;
 }
@@ -215,7 +218,12 @@ function heroProfile(key) {
       <div class="pf-info"><div class="pf-rar rar-${h.rarity}">${h.rarity} · ${h.role}</div><h3>${h.name}</h3><div class="stars">${stars(h.stars)}</div>
         <div class="pf-lv">Level <b>${h.level}</b></div>
         <div class="pf-stats"><span>HP<b>${fmt(h.hp)}</b></span><span>Attack<b>${fmt(h.atk)}</b></span><span>Armor<b>${h.armor}</b></span><span>Power<b>${fmt(h.power)}</b></span></div>
-        <div class="skill"><b>${h.skill.name}</b> — ${h.skill.desc}</div>
+        <div class="skill"><b>${h.skill.name}</b> <span class="sklv">Lv ${h.skillLv}/${h.skillMax}</span> — ${h.skill.desc}
+          ${h.skillLv < h.skillMax ? `<button class="btn small" id="pfSkill" ${S.gold < h.skillCost || h.level < h.skillNeeds ? 'disabled' : ''}>${h.level < h.skillNeeds ? `Needs hero Lv ${h.skillNeeds}` : `Upgrade skill · 🪙 ${fmt(h.skillCost)}`}</button>` : '<small>Max skill</small>'}</div>
+        <div class="gearbox"><div class="row" style="justify-content:space-between;align-items:center"><b>Gear</b><span class="rkpill" style="--rk:${S.ranks[h.rank].color}">${S.ranks[h.rank].name} rank</span></div>
+          <div class="gslots">${S.slots.map(sl => { const on = h.gear[sl.id], have = S.items[sl.id] || 0; return `<button class="gslot ${on ? 'on' : have >= h.need ? 'ready' : ''}" data-slot="${sl.id}" ${on ? 'disabled' : ''} title="${sl.name}: +${sl.stat}"><span>${sl.icon}</span><small>${on ? 'Equipped' : `${have}/${h.need}`}</small></button>`; }).join('')}</div>
+          ${h.rank < S.ranks.length - 1 ? `<button class="btn ${S.slots.every(sl => h.gear[sl.id]) ? 'gold' : ''}" id="pfPromote" ${S.slots.every(sl => h.gear[sl.id]) && S.gold >= h.promoteCost ? '' : 'disabled'}>Promote to ${S.ranks[h.rank + 1].name} · 🪙 ${fmt(h.promoteCost)}</button>` : '<small>Top rank reached</small>'}
+          <small class="ghint">Gear drops from campaign, Tower, Arena, Outland and guild raids. Fill all 4 slots, then promote for +12% to every stat.</small></div>
         <div class="row"><button class="btn gold" id="pfLvl" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button><button class="btn" id="mOk">Close</button></div></div></div>`;
   $('#modal').classList.remove('hidden');
   $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); window.RovShow && RovShow.clear(); heroes(); };
@@ -229,6 +237,10 @@ function heroProfile(key) {
   if (st) st.onclick = () => { const up = st.querySelector('.rig .up'); window.Sfx && Sfx.hit();
     up && up.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-16deg) translateY(-4px)', offset: .35 }, { transform: 'rotate(22deg) translateX(8px)', offset: .62 }, { transform: 'rotate(0)' }], 480);
     st.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-12px)', offset: .4 }, { transform: 'translateY(0)' }], 480); };
+  const act = async (path, body, msg) => { const before = { hp: h.hp, atk: h.atk, power: h.power }; try { const j = await api(path, body); heroProfile(key); levelBurst(key, before); msg && toast(typeof msg === 'function' ? msg(j) : msg); } catch (e) { toast(e.message); } };
+  if ($('#pfSkill')) $('#pfSkill').onclick = () => act('skill/up', { key }, `${h.skill.name} is stronger!`);
+  document.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => act('gear/equip', { key, slot: b.dataset.slot }));
+  if ($('#pfPromote')) $('#pfPromote').onclick = () => act('gear/promote', { key }, j => `${h.name} is now ${j.rank.name} rank!`);
   $('#pfLvl').onclick = async () => {
     const before = { hp: h.hp, atk: h.atk, power: h.power };
     try { await api('levelup', { key }); heroProfile(key); levelBurst(key, before); } catch (e) { toast(e.message); }
@@ -386,15 +398,70 @@ async function ranks() {
 }
 
 
+
+// ---------- modes: Tower, Outland and Guild ----------
+let mode = localStorage.getItem('rov_mode') || 'tower';
+function modes() { ({ tower: towerTab, outland: outlandTab, guild: guildTab })[mode] ? ({ tower: towerTab, outland: outlandTab, guild: guildTab })[mode]() : towerTab(); }
+const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['guild', '🏰 Guild']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-mode2]'); if (!b) return; mode = b.dataset.mode2; localStorage.setItem('rov_mode', mode); modes(); });
+async function fightThen(startPath, body, done) {
+  const start = await api(startPath, body); const casts = await playBattle(start); const j = await api('battle/finish', { battleId: start.battleId, casts }); done(j, start);
+}
+async function outlandTab() {
+  $('#view').innerHTML = modeBar() + '<div class="card">Loading…</div>';
+  let O; try { O = (await api('outland')).outland; } catch (e) { toast(e.message); return; } if (tab !== 'tower' || mode !== 'outland') return;
+  $('#view').innerHTML = modeBar() + `<h2>Outland</h2><p class="sub">Three mighty bosses. Each one gets stronger every time you beat it, and drops a big chest with gear. ${O.tries}/${O.max} tries left today.</p>
+    <div class="outl">${O.bosses.map(b => `<div class="card oboss" style="--c:${b.color}"><div class="obart">${av({ key: b.key, glyph: b.glyph, color: b.color }, 'bossav big')}</div>
+      <h3>${b.name} <small>Lv ${b.lv}</small></h3><p>${b.desc}</p><div class="lineup">${b.adds.map(a => `<div class="unit">${av(a)}<small>${a.name}</small></div>`).join('')}</div>
+      <p>Chest: 🪙 ${fmt(b.rewards.gold)} · 💎 ${b.rewards.gems} · 🎁 ${b.rewards.items} gear</p><button class="btn gold" data-ob="${b.id}" ${O.tries ? '' : 'disabled'}>Fight ⚔️</button></div>`).join('')}</div>`;
+  document.querySelectorAll('[data-ob]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await fightThen('outland/start', { boss: b.dataset.ob }, j => j.win ? chest('Boss defeated!', `Next time it's level ${j.outland.lv}`, j.rewards, outlandTab) : (() => { $('#modalCard').innerHTML = `<h3 class="lose">Defeat</h3><p>Upgrade gear, skills and levels, then try again. 🪙 +${j.rewards.gold}</p><button class="btn gold" id="mOk">OK</button>`; $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); outlandTab(); }; })()); }
+    catch (e) { toast(e.message); outlandTab(); } });
+}
+async function guildTab() {
+  $('#view').innerHTML = modeBar() + '<div class="card">Loading…</div>';
+  let G; try { G = await api('guild'); } catch (e) { toast(e.message); return; } if (tab !== 'tower' || mode !== 'guild') return;
+  if (!G.guild) {
+    $('#view').innerHTML = modeBar() + `<h2>Guilds</h2><p class="sub">Team up with other players: chat, donate for gifts, and beat the guild raid boss together.</p>
+      <div class="card"><b>Start a guild</b> <small>· 5,000 gold</small><div class="row" style="margin-top:8px"><input id="gName" maxlength="24" placeholder="Guild name"><input id="gMotto" maxlength="80" placeholder="Motto (optional)"><button class="btn gold" id="gNew">Create</button></div></div>
+      <h3>Join a guild</h3><div class="glist">${G.list.map(x => `<div class="card grow"><div><b>${esc(x.name)}</b> <small>Lv ${x.level} · ${x.members}/${x.max} members</small><br><small>${esc(x.motto || '')}</small></div><button class="btn" data-gj="${x.id}">Join</button></div>`).join('') || '<p class="sub">No guilds yet. Start the first one!</p>'}</div>`;
+    $('#gNew').onclick = async () => { try { await api('guild/create', { name: $('#gName').value, motto: $('#gMotto').value }); toast('Guild created!'); guildTab(); } catch (e) { toast(e.message); } };
+    document.querySelectorAll('[data-gj]').forEach(b => b.onclick = async () => { try { await api('guild/join', { id: b.dataset.gj }); toast('Welcome to the guild!'); guildTab(); } catch (e) { toast(e.message); } });
+    return;
+  }
+  const g = G.guild, r = g.raid, pct = Math.round(100 * r.hp / r.hpMax);
+  $('#view').innerHTML = modeBar() + `<div class="ghead"><h2>🏰 ${esc(g.name)} <small>Lv ${g.level}</small></h2><button class="btn small" id="gLeave">Leave</button></div>${g.motto ? `<p class="sub">${esc(g.motto)}</p>` : ''}
+    <div class="tbar"><i style="width:${100 * g.xp / g.xpNext}%"></i></div><small>Guild XP ${g.xp}/${g.xpNext}</small>
+    <div class="gcols"><div>
+      <div class="card raid" style="--c:${r.color}"><div class="row" style="justify-content:space-between"><b>⚔️ ${esc(r.name)} · level ${r.lv}</b><small>${r.triesLeft}/${r.tries} tries today</small></div>
+        <div class="raidrow">${av({ key: r.key, glyph: r.glyph, color: r.color }, 'bossav big')}<div style="flex:1"><div class="hpbar"><i style="width:${pct}%"></i><span>${fmt(r.hp)} / ${fmt(r.hpMax)}</span></div>
+        <small>Everyone's damage adds up. When it falls, every attacker gets a big chest.</small></div></div>
+        ${r.claim ? '<button class="btn gold" id="rClaim">Open raid chest 🎁</button>' : `<button class="btn gold" id="rGo" ${r.triesLeft && r.hp > 0 ? '' : 'disabled'}>${r.hp > 0 ? 'Attack the boss' : 'Boss defeated! New one tomorrow'}</button>`}
+        ${r.top.length ? `<table style="margin-top:10px"><tr><th>#</th><th>Damage</th><th></th></tr>${r.top.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.name)}</td><td>${fmt(t.dmg)}</td></tr>`).join('')}</table>` : ''}</div>
+      <div class="card"><div class="row" style="justify-content:space-between"><b>Daily donation</b><button class="btn small ${g.donatedToday ? '' : 'gold'}" id="gDon" ${g.donatedToday ? 'disabled' : ''}>${g.donatedToday ? 'Donated today ✓' : 'Donate 🪙 1,000'}</button></div><small>Gives the guild XP and you a gift of gems and gear.</small></div>
+      <div class="card"><b>Members (${g.members.length})</b><table>${g.members.map(m => `<tr><td>${m.owner ? '👑 ' : ''}${esc(m.name)}</td><td>${fmt(m.power)}</td><td>${m.gave ? '✓' : ''}</td></tr>`).join('')}</table></div>
+    </div><div class="card gchat"><b>Guild chat</b><div class="msgs" id="gMsgs">${g.chat.map(c => c.sys ? `<div class="sys">${esc(c.text)}</div>` : `<div><b>${esc(c.by)}</b> ${esc(c.text)}</div>`).join('') || '<div class="sys">Say hello!</div>'}</div>
+      <form class="row" id="gChat"><input id="gText" maxlength="300" placeholder="Message your guild" style="flex:1"><button class="btn">Send</button></form></div></div>`;
+  const m = $('#gMsgs'); m.scrollTop = m.scrollHeight;
+  $('#gChat').onsubmit = async e => { e.preventDefault(); const t = $('#gText').value.trim(); if (!t) return; try { await api('guild/chat', { text: t }); guildTab(); } catch (er) { toast(er.message); } };
+  $('#gLeave').onclick = async () => { if (!confirm('Leave this guild?')) return; try { await api('guild/leave', {}); guildTab(); } catch (e) { toast(e.message); } };
+  $('#gDon').onclick = async () => { try { const j = await api('guild/donate', {}); chest('Thanks for donating!', 'Your guild grows stronger', j.reward, guildTab); } catch (e) { toast(e.message); } };
+  if ($('#rClaim')) $('#rClaim').onclick = async () => { try { const j = await api('guild/raid/claim', {}); chest('Raid chest!', 'The boss fell to your guild', j.reward, guildTab); } catch (e) { toast(e.message); } };
+  if ($('#rGo')) $('#rGo').onclick = async () => { $('#rGo').disabled = true;
+    try { await fightThen('guild/raid/start', {}, j => { $('#modalCard').innerHTML = `<h3 class="win">${j.raid.killed ? 'The raid boss falls!' : 'Raid attack done'}</h3><p class="big loot">💥 ${fmt(j.raid.dmg)} damage</p><p>${rewardText(j.rewards)}</p><button class="btn gold" id="mOk">OK</button>`;
+      $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); flyLoot(j.rewards, $('#modalCard')); guildTab(); }; }); }
+    catch (e) { toast(e.message); guildTab(); } };
+}
+
 // ---------- tower: a daily 30-floor climb with blessings ----------
 async function towerTab() {
-  $('#view').innerHTML = '<h2>Tower</h2><div class="card">Loading…</div>';
+  $('#view').innerHTML = modeBar() + '<h2>Tower</h2><div class="card">Loading…</div>';
   let T; try { T = (await api('tower')).tower; } catch (e) { toast(e.message); return; }
-  if (tab !== 'tower') return;
+  if (tab !== 'tower' || mode !== 'tower') return;
   const pct = k => Math.round((T.buff[k] || 0) * 100);
   const narrow = matchMedia('(max-width:600px)').matches, floors = Array.from({ length: T.floors }, (_, i) => narrow ? i + 1 : T.floors - i).map(f => `<div class="tfl ${f <= T.floor ? 'done' : ''} ${f === T.floor + 1 && !T.dead ? 'next' : ''} ${f % 10 === 0 ? 'boss' : f % 5 === 0 ? 'gem' : ''}"><span>${f}</span>${f % 10 === 0 ? '👑' : f % 5 === 0 ? '💎' : ''}</div>`).join('');
   const n = T.next;
-  $('#view').innerHTML = `<h2>Tower</h2><p class="sub">Climb ${T.floors} floors a day. No energy needed. Each win gives a blessing for the rest of today's climb. Resets at midnight UTC.</p>
+  $('#view').innerHTML = modeBar() + `<h2>Tower</h2><p class="sub">Climb ${T.floors} floors a day. No energy needed. Each win gives a blessing for the rest of today's climb. Resets at midnight UTC.</p>
     <div class="towerwrap"><div class="towerstack" id="tstack">${floors}</div>
     <div class="tside">
       <div class="card"><div class="row" style="justify-content:space-between"><b>Floor ${T.floor}/${T.floors}</b><small>Best ${T.best}</small></div>

@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { HEROES, RARITY, STARTERS, ENEMIES, stageInfo } = require('./game/data');
 const { simulate, buildUnits, heroStats, enemyStats, power } = require('./game/battle');
+const PG = require('./game/progress');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -94,7 +95,7 @@ function applyReferral(p, code) {
 }
 
 function teamPower(p) {
-  return p.team.reduce((s, k) => s + (p.heroes[k] ? power(heroStats(k, p.heroes[k].level, p.heroes[k].stars)) : 0), 0);
+  return p.team.reduce((s, k) => s + (p.heroes[k] ? power(heroStats(k, p.heroes[k].level, p.heroes[k].stars, p.heroes[k])) : 0), 0);
 }
 function idleRates(p) {
   const s = stageInfo(p.stage);
@@ -149,10 +150,12 @@ function syncEnergy(p) {
 
 function publicState(p) {
   const heroes = Object.entries(p.heroes).map(([key, h]) => {
-    const st = heroStats(key, h.level, h.stars);
+    const st = heroStats(key, h.level, h.stars, h);
     const b = HEROES[key];
     return { key, name: b.name, role: b.role, rarity: b.rarity, glyph: b.glyph, color: b.color, level: h.level, stars: h.stars,
-      ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level) };
+      ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level),
+      rank: h.rank || 0, gear: h.gear || {}, skillLv: h.skill || 1, skillMax: PG.SKILL_MAX, skillCost: PG.skillCost(h.skill || 1), skillNeeds: PG.skillNeedsLevel(h.skill || 1),
+      need: PG.itemsNeeded(h.rank || 0), promoteCost: PG.promoteCost(h.rank || 0) };
   }).sort((a, b) => b.power - a.power);
   const s = stageInfo(p.stage);
   syncEnergy(p); ensureCode(p);
@@ -162,6 +165,7 @@ function publicState(p) {
     refRewards: { you: REF_NEW, friend: REF_OWNER, max: REF_MAX }, signupBonus: SIGNUP_BONUS,
     energy: p.energy, energyMax: ENERGY_MAX, energyCost: ENERGY_COST, refillGems: REFILL_GEMS,
     nextEnergyIn: p.energy >= ENERGY_MAX ? 0 : Math.max(0, ENERGY_REGEN_MS - (now() - p.energyAt)),
+    items: Object.fromEntries(PG.SLOTS.map(x => [x.id, (p.items || {})[x.id] || 0])), ranks: PG.RANKS, slots: PG.SLOTS.map(({ id, name, icon, stat }) => ({ id, name, icon, stat })), guild: p.guild || null,
     name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
@@ -279,7 +283,7 @@ app.post('/api/battle/start', auth, (req, res) => {
   // Solo mode: only the lead hero goes into the fight, and fights every enemy alone.
   const solo = req.body && req.body.solo === true;
   // Solo: the strongest hero in the team steps up alone.
-  const strongest = () => [...p.team].sort((a, b) => power(heroStats(b, p.heroes[b].level, p.heroes[b].stars)) - power(heroStats(a, p.heroes[a].level, p.heroes[a].stars)))[0];
+  const strongest = () => [...p.team].sort((a, b) => power(heroStats(b, p.heroes[b].level, p.heroes[b].stars, p.heroes[b])) - power(heroStats(a, p.heroes[a].level, p.heroes[a].stars, p.heroes[a])))[0];
   const team = (solo ? [strongest()] : p.team).map(k => ({ key: k, ...p.heroes[k], ...(solo ? { solo: true } : {}) }));
   const units = buildUnits(team, s.enemies.map(k => ({ key: k, level: s.level })));
   const seed = crypto.randomInt(1, 2 ** 31);
@@ -307,7 +311,7 @@ function tower(p) {
   if (t.day !== today()) Object.assign(t, { day: today(), floor: 0, buff: { atk: 0, hp: 0, armor: 0 }, blessings: [], dead: false, revived: false, choice: null, gold: 0, gems: 0 });
   return t;
 }
-function towerTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars })); }
+function towerTeam(p) { return arenaTeam(p); }
 // Each floor is tuned to the player's own team: find how strong the enemies can be before the team
 // (no blessings, no super attacks) stops winning, then scale from 80% of that on floor 1 up past it.
 function towerFloor(p, f) { // f = 1..30
@@ -315,7 +319,7 @@ function towerFloor(p, f) { // f = 1..30
   const h = crypto.createHash('sha256').update(today() + ':' + f).digest(); // same monsters for everyone today
   const count = Math.min(5, (f <= 3 ? 2 : 3) + (f > 8) + (f > 18)), boss = f % 10 === 0;
   const keys = Array.from({ length: count }, (_, i) => ENEMY_KEYS[h[i] % ENEMY_KEYS.length] + (boss && i === 0 ? '@boss' : ''));
-  const t = tower(p), sig = team.map(x => x.key + x.level + '.' + x.stars).join() + ':' + f;
+  const t = tower(p), sig = team.map(x => x.key + x.level + '.' + x.stars + '.' + x.rank + Object.keys(x.gear).length + '.' + x.skill).join() + ':' + f;
   t.cal = t.cal || {};
   if (!t.cal[sig]) {
     const wins = m => [11, 22, 33].filter(sd => simulate(team, keys.map(k => ({ key: k, level: lv, mul: m })), sd, []).win).length;
@@ -359,13 +363,151 @@ function towerFinish(p, b, result, res) {
   track(p, 'battles'); if (result.win) track(p, 'wins');
   let rewards = { gold: 0, gems: 0, win: result.win };
   if (result.win) {
-    const fl = towerFloor(p, b.tower.floor); rewards = { ...fl.rewards, win: true }; p.gold += rewards.gold; p.gems += rewards.gems; t.gold += rewards.gold; t.gems += rewards.gems;
+    const fl = towerFloor(p, b.tower.floor); rewards = { ...fl.rewards, win: true }; p.gold += rewards.gold; p.gems += rewards.gems; t.gold += rewards.gold; t.gems += rewards.gems; if (fl.boss) rewards.items = dropItems(p, 3); else if (fl.floor % 5 === 0) rewards.items = dropItems(p, 1);
     t.floor = fl.floor; t.best = Math.max(t.best, t.floor);
     if (t.floor < TOWER_FLOORS) { const pool = [...BLESSINGS].sort(() => Math.random() - .5).slice(0, 3); t.choice = pool.map(x => x.id); }
   } else t.dead = true;
   save();
   return res.json({ win: result.win, rewards, tower: towerView(p), blessings: t.choice ? BLESSINGS.filter(x => t.choice.includes(x.id)) : null, state: publicState(p) });
 }
+
+
+// ---------- items, gear, ranks and skills (Hero Wars-style progression) ----------
+function dropItems(p, n) { p.items = p.items || {}; const got = {}; for (let i = 0; i < n; i++) { const k = PG.SLOTS[crypto.randomInt(0, PG.SLOTS.length)].id; p.items[k] = (p.items[k] || 0) + 1; got[k] = (got[k] || 0) + 1; } return got; }
+app.post('/api/gear/equip', auth, (req, res) => {
+  const p = req.player, h = p.heroes[req.body.key], slot = PG.SLOTS.find(x => x.id === req.body.slot);
+  if (!h || !slot) return res.status(400).json({ error: 'Pick a hero and a slot.' });
+  h.gear = h.gear || {}; if (h.gear[slot.id]) return res.status(400).json({ error: 'That slot is already filled.' });
+  const need = PG.itemsNeeded(h.rank || 0), have = (p.items || {})[slot.id] || 0;
+  if (have < need) return res.status(400).json({ error: `You need ${need} ${slot.name}${need > 1 ? 's' : ''} (you have ${have}). Win battles to find more.` });
+  p.items[slot.id] -= need; h.gear[slot.id] = true; save(); res.json({ state: publicState(p) });
+});
+app.post('/api/gear/promote', auth, (req, res) => {
+  const p = req.player, h = p.heroes[req.body.key]; if (!h) return res.status(400).json({ error: 'Unknown hero.' });
+  const r = h.rank || 0; if (r >= PG.RANKS.length - 1) return res.status(400).json({ error: 'This hero is already at the top rank.' });
+  if (!PG.SLOTS.every(x => (h.gear || {})[x.id])) return res.status(400).json({ error: 'Fill all four gear slots first.' });
+  const cost = PG.promoteCost(r); if (p.gold < cost) return res.status(400).json({ error: `You need ${cost} gold.` });
+  p.gold -= cost; h.rank = r + 1; h.gear = {}; save(); res.json({ rank: PG.RANKS[h.rank], state: publicState(p) });
+});
+app.post('/api/skill/up', auth, (req, res) => {
+  const p = req.player, h = p.heroes[req.body.key]; if (!h) return res.status(400).json({ error: 'Unknown hero.' });
+  const lv = h.skill || 1; if (lv >= PG.SKILL_MAX) return res.status(400).json({ error: 'Skill is at max level.' });
+  if (h.level < PG.skillNeedsLevel(lv)) return res.status(400).json({ error: `Hero needs level ${PG.skillNeedsLevel(lv)} first.` });
+  const cost = PG.skillCost(lv); if (p.gold < cost) return res.status(400).json({ error: `You need ${cost} gold.` });
+  p.gold -= cost; h.skill = lv + 1; save(); res.json({ state: publicState(p) });
+});
+
+// ---------- Outland: three bosses that get stronger each time you beat them ----------
+const OUTLAND = [
+  { id: 'troll', name: 'Mountain King', boss: 'troll', adds: ['goblin', 'goblin'], desc: 'A huge troll that hits hard. Bring armor.' },
+  { id: 'drake', name: 'Cinder Wyrm', boss: 'drake', adds: ['imp', 'imp'], desc: 'Burns the whole team. Bring health.' },
+  { id: 'wraith', name: 'Grave Lord', boss: 'wraith', adds: ['skeleton', 'skeleton'], desc: 'Drains life. Kill it fast.' },
+].filter(b => ENEMIES[b.boss] && b.adds.every(a => ENEMIES[a]));
+const OUTLAND_TRIES = 3;
+function outland(p) { const o = p.outland = p.outland || { lv: {} }; if (o.day !== today()) { o.day = today(); o.used = 0; } return o; }
+function outlandFight(p, b) {
+  const o = outland(p), lv = o.lv[b.id] || 1, team = arenaTeam(p), tl = Math.max(1, Math.round(team.reduce((n, h) => n + h.level, 0) / Math.max(1, team.length)));
+  const keys = [b.boss + '@boss', ...b.adds], sig = 'out:' + b.id + ':' + team.map(x => x.key + x.level + '.' + x.stars + '.' + x.rank + Object.keys(x.gear).length + '.' + x.skill).join();
+  o.cal = o.cal || {};
+  if (!o.cal[sig]) { const wins = m => [11, 22, 33].filter(sd => simulate(team, keys.map(k => ({ key: k, level: tl, mul: m })), sd, []).win).length; let lo = .05, hi = 8; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; wins(m) >= 2 ? lo = m : hi = m; } o.cal = { ...o.cal, [sig]: lo }; }
+  const mul = Math.round(o.cal[sig] * (0.8 + 0.07 * lv) * 1000) / 1000;
+  return { lv, level: tl, enemies: keys.map(k => ({ key: k, level: tl, mul })), rewards: { gold: 1500 + lv * 500, gems: 20 + lv * 6, items: 2 + Math.floor(lv / 2) } };
+}
+app.get('/api/outland', auth, (req, res) => { const p = req.player, o = outland(p);
+  res.json({ outland: { tries: OUTLAND_TRIES - o.used, max: OUTLAND_TRIES, bosses: OUTLAND.map(b => { const f = outlandFight(p, b), E = ENEMIES[b.boss]; return { id: b.id, name: b.name, desc: b.desc, key: b.boss, glyph: E.glyph, color: E.color, lv: f.lv, rewards: f.rewards, adds: b.adds.map(a => ({ key: a, name: ENEMIES[a].name, glyph: ENEMIES[a].glyph, color: ENEMIES[a].color })) }; }) }, state: publicState(p) }); save(); });
+app.post('/api/outland/start', auth, (req, res) => {
+  const p = req.player, o = outland(p), b = OUTLAND.find(x => x.id === req.body.boss); if (!b) return res.status(400).json({ error: 'Pick a boss.' });
+  if (o.used >= OUTLAND_TRIES) return res.status(400).json({ error: 'No Outland tries left today. Come back tomorrow.' });
+  const f = outlandFight(p, b), team = p.team.filter(k => p.heroes[k]).map(k => ({ key: k, ...p.heroes[k] }));
+  o.used++; const seed = crypto.randomInt(1, 2 ** 31), id = crypto.randomBytes(12).toString('hex');
+  pending.set(id, { user: p.name.toLowerCase(), seed, team, enemies: f.enemies, at: now(), outland: { boss: b.id, lv: f.lv } }); save();
+  res.json({ battleId: id, seed, units: buildUnits(team, f.enemies), stage: { chapter: 2, stage: f.lv, chapterName: `Outland · ${b.name} · level ${f.lv}`, boss: true, tower: true }, state: publicState(p) });
+});
+function outlandFinish(p, b, result, res) {
+  const o = outland(p); track(p, 'battles'); let rewards = { gold: 300, gems: 0, win: false };
+  if (result.win) { const f = outlandFight(p, OUTLAND.find(x => x.id === b.outland.boss)); rewards = { gold: f.rewards.gold, gems: f.rewards.gems, win: true }; rewards.items = dropItems(p, f.rewards.items); o.lv[b.outland.boss] = b.outland.lv + 1; track(p, 'wins'); }
+  p.gold += rewards.gold; p.gems += rewards.gems; save();
+  return res.json({ win: result.win, rewards, outland: { boss: b.outland.boss, lv: o.lv[b.outland.boss] || 1 }, state: publicState(p) });
+}
+
+// ---------- Guilds: members, chat, daily donation, and a shared raid boss ----------
+db.guilds = db.guilds || {};
+const GUILD_MAX = 30, RAID_TRIES = 2, RAID_BOSSES = ['troll', 'drake', 'wraith', 'skeleton'].filter(k => ENEMIES[k]);
+const guildOf = p => p.guild && db.guilds[p.guild] ? db.guilds[p.guild] : null;
+function raid(g) {
+  if (!g.raid || g.raid.hp <= 0 && g.raid.day !== today()) { const lv = g.raid ? g.raid.lv + (g.raid.hp <= 0 ? 1 : 0) : 1; g.raid = { lv, key: RAID_BOSSES[(lv - 1) % RAID_BOSSES.length], hpMax: 12000 * lv * Math.max(1, g.members.length / 3), dmg: {}, day: today(), tries: {} }; g.raid.hp = g.raid.hpMax; }
+  if (g.raid.day !== today()) { g.raid.day = today(); g.raid.tries = {}; }
+  return g.raid;
+}
+function guildView(g, p) {
+  const r = raid(g), E = ENEMIES[r.key];
+  return { id: g.id, name: g.name, motto: g.motto, owner: g.owner, level: g.level, xp: g.xp, xpNext: 1000 * g.level, members: g.members.map(n => { const u = db.users[n]; return { name: u ? u.player.name : n, power: u ? teamPower(u.player) : 0, owner: n === g.owner, gave: (g.donated || {})[n] === today() }; }).sort((a, b) => b.power - a.power),
+    chat: (g.chat || []).slice(-40), donatedToday: (g.donated || {})[p.name.toLowerCase()] === today(),
+    raid: { lv: r.lv, name: 'Raid ' + E.name, key: r.key, glyph: E.glyph, color: E.color, hp: Math.max(0, Math.round(r.hp)), hpMax: Math.round(r.hpMax), triesLeft: RAID_TRIES - (r.tries[p.name.toLowerCase()] || 0), tries: RAID_TRIES,
+      top: Object.entries(r.dmg).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, d]) => ({ name: db.users[n] ? db.users[n].player.name : n, dmg: Math.round(d) })), claim: !!(g.raidWins || {})[p.name.toLowerCase()] } };
+}
+app.get('/api/guild', auth, (req, res) => {
+  const p = req.player, g = guildOf(p); if (g) { const v = guildView(g, p); save(); return res.json({ guild: v, state: publicState(p) }); }
+  res.json({ guild: null, list: Object.values(db.guilds).filter(x => x.members.length < GUILD_MAX).sort((a, b) => b.level - a.level || b.members.length - a.members.length).slice(0, 30).map(x => ({ id: x.id, name: x.name, motto: x.motto, level: x.level, members: x.members.length, max: GUILD_MAX })), state: publicState(p) });
+});
+app.post('/api/guild/create', auth, (req, res) => {
+  const p = req.player; if (guildOf(p)) return res.status(400).json({ error: 'Leave your guild first.' });
+  const name = String(req.body.name || '').replace(/[^\p{L}\p{N} _'-]/gu, '').trim().slice(0, 24); if (name.length < 3) return res.status(400).json({ error: 'Guild name: 3–24 letters.' });
+  if (Object.values(db.guilds).some(g => g.name.toLowerCase() === name.toLowerCase())) return res.status(400).json({ error: 'That name is taken.' });
+  if (p.gold < 5000) return res.status(400).json({ error: 'Starting a guild costs 5,000 gold.' });
+  p.gold -= 5000; const id = crypto.randomBytes(5).toString('hex'), me = p.name.toLowerCase();
+  db.guilds[id] = { id, name, motto: String(req.body.motto || '').slice(0, 80), owner: me, members: [me], level: 1, xp: 0, created: now(), chat: [], donated: {} }; p.guild = id; save();
+  res.json({ guild: guildView(db.guilds[id], p), state: publicState(p) });
+});
+app.post('/api/guild/join', auth, (req, res) => {
+  const p = req.player, g = db.guilds[req.body.id]; if (guildOf(p)) return res.status(400).json({ error: 'Leave your guild first.' });
+  if (!g) return res.status(404).json({ error: 'Guild not found.' }); if (g.members.length >= GUILD_MAX) return res.status(400).json({ error: 'That guild is full.' });
+  g.members.push(p.name.toLowerCase()); p.guild = g.id; (g.chat = g.chat || []).push({ sys: true, text: `${p.name} joined the guild`, at: now() }); save();
+  res.json({ guild: guildView(g, p), state: publicState(p) });
+});
+app.post('/api/guild/leave', auth, (req, res) => {
+  const p = req.player, g = guildOf(p), me = p.name.toLowerCase(); if (!g) return res.status(400).json({ error: 'You are not in a guild.' });
+  g.members = g.members.filter(n => n !== me); p.guild = null;
+  if (!g.members.length) delete db.guilds[g.id]; else { if (g.owner === me) g.owner = g.members[0]; g.chat.push({ sys: true, text: `${p.name} left the guild`, at: now() }); }
+  save(); res.json({ ok: true, state: publicState(p) });
+});
+app.post('/api/guild/chat', auth, (req, res) => {
+  const p = req.player, g = guildOf(p); if (!g) return res.status(400).json({ error: 'Join a guild first.' });
+  const text = String(req.body.text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 300); if (!text) return res.status(400).json({ error: 'Write something.' });
+  g.chat = (g.chat || []).concat({ by: p.name, text, at: now() }).slice(-100); save(); res.json({ guild: guildView(g, p) });
+});
+app.post('/api/guild/donate', auth, (req, res) => {
+  const p = req.player, g = guildOf(p), me = p.name.toLowerCase(); if (!g) return res.status(400).json({ error: 'Join a guild first.' });
+  g.donated = g.donated || {}; if (g.donated[me] === today()) return res.status(400).json({ error: 'You already donated today.' });
+  if (p.gold < 1000) return res.status(400).json({ error: 'Donating costs 1,000 gold.' });
+  p.gold -= 1000; g.donated[me] = today(); g.xp += 100; while (g.xp >= 1000 * g.level) { g.xp -= 1000 * g.level; g.level++; g.chat.push({ sys: true, text: `Guild reached level ${g.level}!`, at: now() }); }
+  const gift = { gems: 20 + g.level * 5 }; gift.items = dropItems(p, 1); p.gems += gift.gems; save();
+  res.json({ reward: gift, guild: guildView(g, p), state: publicState(p) });
+});
+app.post('/api/guild/raid/start', auth, (req, res) => {
+  const p = req.player, g = guildOf(p), me = p.name.toLowerCase(); if (!g) return res.status(400).json({ error: 'Join a guild first.' });
+  const r = raid(g); if (r.hp <= 0) return res.status(400).json({ error: 'The raid boss is already down. A stronger one comes tomorrow.' });
+  if ((r.tries[me] || 0) >= RAID_TRIES) return res.status(400).json({ error: 'No raid tries left today.' });
+  r.tries[me] = (r.tries[me] || 0) + 1;
+  const team = p.team.filter(k => p.heroes[k]).map(k => ({ key: k, ...p.heroes[k] })), tl = Math.max(1, Math.round(team.reduce((n, h) => n + h.level, 0) / Math.max(1, team.length)));
+  const enemies = [{ key: r.key + '@boss', level: tl + r.lv * 2, mul: 6 }], seed = crypto.randomInt(1, 2 ** 31), id = crypto.randomBytes(12).toString('hex');
+  pending.set(id, { user: me, seed, team, enemies, at: now(), raid: { guild: g.id, lv: r.lv } }); save();
+  res.json({ battleId: id, seed, units: buildUnits(team, enemies), stage: { chapter: 3, stage: r.lv, chapterName: `Guild raid · ${ENEMIES[r.key].name} · level ${r.lv}`, boss: true, tower: true }, state: publicState(p) });
+});
+function raidFinish(p, b, result, res) {
+  const g = db.guilds[b.raid.guild], me = p.name.toLowerCase(); track(p, 'battles');
+  const dmg = (result.log || []).reduce((n, e) => n + (e.hits || []).filter(h => String(h.id).startsWith('e')).reduce((m, h) => m + (h.dmg || 0), 0), 0);
+  let killed = false; const rewards = { gold: 500 + Math.round(dmg / 20), gems: 0, win: result.win };
+  if (g) { const r = raid(g); if (r.lv === b.raid.lv && r.hp > 0) { r.hp -= dmg; r.dmg[me] = (r.dmg[me] || 0) + dmg; if (r.hp <= 0) { killed = true; r.hp = 0; g.chat.push({ sys: true, text: `${p.name} landed the final blow on the raid boss!`, at: now() }); g.raidWins = Object.fromEntries(Object.keys(r.dmg).map(n => [n, r.lv])); } } }
+  rewards.items = dropItems(p, 1 + (killed ? 2 : 0)); if (killed) rewards.gems = 100;
+  p.gold += rewards.gold; p.gems += rewards.gems; save();
+  res.json({ win: result.win, rewards, raid: { dmg: Math.round(dmg), killed }, guild: g ? guildView(g, p) : null, state: publicState(p) });
+}
+app.post('/api/guild/raid/claim', auth, (req, res) => {
+  const p = req.player, g = guildOf(p), me = p.name.toLowerCase(); if (!g || !(g.raidWins || {})[me]) return res.status(400).json({ error: 'No raid reward to claim.' });
+  const lv = g.raidWins[me]; delete g.raidWins[me]; const reward = { gems: 150 + lv * 30, gold: 5000 + lv * 1500 }; reward.items = dropItems(p, 3 + lv); p.gems += reward.gems; p.gold += reward.gold; save();
+  res.json({ reward, guild: guildView(g, p), state: publicState(p) });
+});
 
 // ---------- Arena: fight other players' teams (bots fill in while there are few players) ----------
 const ARENA_TRIES = 5;
@@ -377,7 +519,7 @@ function arena(p) {
   return p.arena;
 }
 const tierOf = pts => [...ARENA_TIERS].reverse().find(t => pts >= t.min);
-function arenaTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars })); }
+function arenaTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars, rank: p.heroes[k].rank || 0, gear: { ...(p.heroes[k].gear || {}) }, skill: p.heroes[k].skill || 1 })); }
 function makeOpps(p) {
   const a = arena(p), mine = arenaTeam(p), avg = Math.max(1, Math.round(mine.reduce((s, h) => s + h.level, 0) / Math.max(1, mine.length)));
   const real = Object.values(db.users).map(u => u.player).filter(o => o.name.toLowerCase() !== p.name.toLowerCase() && o.team && o.team.length)
@@ -389,7 +531,7 @@ function makeOpps(p) {
     const team = [...keys].sort(() => Math.random() - .5).slice(0, Math.max(3, Math.min(5, mine.length))).map(k => ({ key: k, level: lv, stars: 1 }));
     opps.push({ id: 'b:' + crypto.randomBytes(4).toString('hex'), name: BOT_NAMES[crypto.randomInt(0, BOT_NAMES.length)] + ' (bot)', points: Math.max(900, a.points + crypto.randomInt(-80, 81)), team, bot: true });
   }
-  a.opps = opps.map(o => ({ ...o, power: o.team.reduce((s, h) => s + power(heroStats(h.key, h.level, h.stars)), 0) })); a.oppsAt = now();
+  a.opps = opps.map(o => ({ ...o, power: o.team.reduce((s, h) => s + power(heroStats(h.key, h.level, h.stars, h)), 0) })); a.oppsAt = now();
   return a.opps;
 }
 function arenaView(p) {
@@ -427,11 +569,13 @@ app.post('/api/battle/finish', auth, (req, res) => {
     ? req.body.casts.filter(c => c && Number.isInteger(c.at) && /^a[0-4]$/.test(c.unit)).slice(0, 200) : null;
   const result = simulate(b.team, b.enemies, b.seed, casts || []);
   if (b.tower) return towerFinish(p, b, result, res);
+  if (b.outland) return outlandFinish(p, b, result, res);
+  if (b.raid) return raidFinish(p, b, result, res);
   if (b.arena) {
     const a = arena(p), diff = Math.max(-15, Math.min(15, Math.round((b.arena.points - a.points) / 10)));
     const change = result.win ? 20 + diff : -Math.max(5, 10 - diff);
     a.points = Math.max(0, a.points + change); result.win ? a.wins++ : a.losses++;
-    const rewards = result.win ? { gold: 1200, gems: 25, win: true } : { gold: 300, gems: 0, win: false };
+    const rewards = result.win ? { gold: 1200, gems: 25, win: true, items: dropItems(p, 1) } : { gold: 300, gems: 0, win: false };
     p.gold += rewards.gold; p.gems += rewards.gems;
     track(p, 'battles'); if (result.win) track(p, 'wins'); if (casts && casts.length) track(p, 'supers', Math.min(casts.length, 20));
     if (b.arena.opp.startsWith('p:')) { const d = db.users[b.arena.opp.slice(2)]; if (d) { const da = arena(d.player); da.points = Math.max(0, da.points + (result.win ? -5 : 5)); } }
@@ -443,7 +587,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   p.battles++;
   let rewards;
   if (result.win && p.stage === b.stageIndex) {
-    p.wins++; rewards = { ...s.rewards, win: true }; p.stage++;
+    p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++;
   } else {
     rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE), gems: 0, win: false };
   }
