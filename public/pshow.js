@@ -116,7 +116,49 @@
       return api;
     } catch { return null; }
   }
+  // A row of heroes on one battle-ground strip (team formation): each breathes on its own rhythm,
+  // has a rune under the feet, and attacks when tapped. heroes: [{ key, color }], front (tanks) on the right.
+  function lineup(el, heroes) {
+    if (!window.Phaser || !el || !heroes.length) return null;
+    const r = el.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(200, Math.round(r.width * dpr)), H = Math.max(140, Math.round(r.height * dpr)), K = H / 260;
+    const api = { game: null, destroy() { try { api.game && api.game.destroy(true); } catch {} live = live.filter(x => x !== api); } };
+    class Line extends Phaser.Scene {
+      constructor() { super('line'); }
+      preload() { paintTextures(this.textures); heroes.forEach(h => { this.load.image('h_' + h.key, `/art/cut/${artName(h.key)}.webp`); const P = getP()[h.key]; if (P) ['windup', 'strike', 'cast'].forEach(p => P[p] && this.load.image(`p_${h.key}_${p}`, `/art/pose/${h.key}_${p}.webp`)); }); }
+      create() {
+        const S = this, bend = S.game.renderer.type === Phaser.WEBGL, SEG = 12, n = heroes.length, figs = [];
+        heroes.forEach((h, i) => {
+          const C = col(h.color), slot = n === 1 ? .5 : .12 + .76 * i / (n - 1), x = W * slot, y = H * (i % 2 ? .82 : .92);
+          const src = S.textures.get('h_' + h.key).getSourceImage(), TW = src.width, TH = src.height, sc = H * .72 / TH;
+          S.add.image(x, y, 'rune').setTint(C).setBlendMode('ADD').setDisplaySize(TW * sc * .95, TW * sc * .28).setAlpha(.55).setAngle(i * 30);
+          S.add.ellipse(x, y, TW * sc * .55, TW * sc * .1, 0x000000, .35);
+          let body; if (bend) { const pts = []; for (let j = 0; j < SEG; j++) pts.push({ x: 0, y: -TH + TH * j / (SEG - 1) }); body = S.add.rope(x, y, 'h_' + h.key, null, pts, false).setScale(sc); } else body = S.add.image(x, y, 'h_' + h.key).setOrigin(.5, 1).setScale(sc);
+          const pose = S.add.image(0, 0, 'h_' + h.key).setOrigin(0).setVisible(false);
+          const f = { h, x, y, TW, TH, sc, body, pose, lean: 0, cur: 0, vel: 0, ph: Math.random() * 6, P: getP()[h.key] || {}, busy: false };
+          figs.push(f);
+        });
+        S.events.on('update', t => figs.forEach(f => {
+          const sway = Math.sin(t / 2000 + f.ph) * .025; f.vel += (f.lean + sway - f.cur) * .15; f.vel *= .76; f.cur += f.vel;
+          if (bend && f.body.visible) { const br = Math.sin(t / 400 + f.ph) * .016, lag = f.cur - (f.lean + sway); f.body.points.forEach((p, j) => { const hh = 1 - j / (SEG - 1); p.x = f.cur * f.TW * hh * hh + lag * f.TW * .9 * Math.max(0, hh - .65); p.y = -f.TH * hh * (1 + br); }); f.body.dirty = true; }
+        }));
+        const setPose = (f, p) => { const m = p && f.P[p] && S.textures.exists(`p_${f.h.key}_${p}`) && f.P[p]; const bx = f.TW * f.sc, by = f.TH * f.sc;
+          if (!m) { f.pose.setVisible(false); f.body.setVisible(true); return; }
+          f.pose.setTexture(`p_${f.h.key}_${p}`).setPosition(f.x - bx / 2 + bx * m.l / 100, f.y - by + by * m.t / 100).setDisplaySize(bx * m.w / 100, by * m.h / 100).setDepth(1).setVisible(true); f.body.setVisible(false); };
+        const act = async f => {
+          if (f.busy) return; f.busy = true; const wait = ms => new Promise(res => S.time.delayedCall(ms, res));
+          setPose(f, 'windup'); f.lean = -.25; await wait(200); setPose(f, 'strike'); f.lean = .35; window.Sfx && Sfx.hit();
+          const e = S.add.particles(0, 0, 'star', { speed: { min: 80 * K, max: 260 * K }, lifespan: 500, scale: { start: .5 * K, end: 0 }, tint: [col(f.h.color), 0xffffff], blendMode: 'ADD', emitting: false }); e.explode(14, f.x + f.TW * f.sc * .3, f.y - f.TH * f.sc * .5); S.time.delayedCall(600, () => e.destroy());
+          await wait(380); setPose(f, null); f.lean = 0; f.busy = false;
+        };
+        S.input.on('pointerdown', p => { const f = figs.find(f => Math.abs(p.x - f.x) < f.TW * f.sc * .4 && p.y < f.y && p.y > f.y - f.TH * f.sc); if (f) act(f); });
+        // now and then one of them shows off
+        S.time.addEvent({ delay: 3200, loop: true, callback: () => !LOW && act(figs[Math.floor(Math.random() * figs.length)]) });
+      }
+    }
+    try { api.game = new Phaser.Game({ type: Phaser.AUTO, parent: el, width: W, height: H, transparent: true, banner: false, audio: { noAudio: true }, scale: { mode: Phaser.Scale.FIT }, render: { antialias: true }, scene: [Line] }); live.push(api); return api; } catch { return null; }
+  }
   // close every showcase (when a dialog closes)
   function clear() { [...live].forEach(a => a.destroy()); }
-  window.RovShow = { mount, clear };
+  window.RovShow = { mount, lineup, clear };
 })();

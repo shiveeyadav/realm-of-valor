@@ -238,6 +238,15 @@
     function spawn(cls, x, y, html = '') { const d = document.createElement('div'); d.className = 'fx ' + cls; d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = html; fxl.appendChild(d); return d; }
     const kill = (n, p) => p.then(() => n.remove());
 
+    // ---------- combo counter and damage totals ----------
+    const dealt = {}, healed = {};
+    let comboN = 0, comboT = null;
+    function combo() {
+      if (skip) return; comboN++; clearTimeout(comboT); comboT = setTimeout(() => { comboN = 0; const c = document.getElementById('combo'); c && c.classList.remove('on'); }, 1800 / speed);
+      if (comboN < 3) return;
+      let c = document.getElementById('combo'); if (!c) { c = document.createElement('div'); c.id = 'combo'; c.className = 'combo'; stageEl.appendChild(c); }
+      c.innerHTML = `<b>${comboN}</b><small>HITS!</small>`; c.classList.add('on'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+    }
     // ---------- positions ----------
     function pos(id, part = 'mid') {
       const f = F[id], x = f.c.x + f.b.x, y = f.c.y + f.b.y;
@@ -274,7 +283,7 @@
     // ---------- particles ----------
     function burst(x, y, o = {}) {
       if (skip) return null;
-      const life = o.life || [300, 650], n = LOW ? Math.ceil((o.n || 12) / 3) : (o.n || 12);
+      const life = o.life || [300, 650], n = LOW ? Math.ceil((o.n || 12) / 3) : lite ? Math.ceil((o.n || 12) / 2) : (o.n || 12);
       const e = S.add.particles(0, 0, o.tex || 'dot', {
         speed: { min: (o.sp ? o.sp[0] : 80) * K, max: (o.sp ? o.sp[1] : 260) * K },
         angle: { min: o.ang ? o.ang[0] : 0, max: o.ang ? o.ang[1] : 360 },
@@ -354,8 +363,10 @@
       return seq(f.rig, frames.map(([p, ms, e]) => [{ lean: p.angle * f.dir / 55 }, ms, e]));
     };
     // per-frame rig update: springs give overshoot and follow-through (hair, capes, heads lag behind)
-    let hold = 0;
-    S._upd = (time) => {
+    let hold = 0, lite = false, slowT = 0;
+    S._upd = (time, dt) => {
+      // slow phone? halve the particles so the fight stays smooth
+      if (!lite && S.game.loop.actualFps < 32) { slowT += dt; if (slowT > 2500) lite = true; } else slowT = 0;
       for (const id in F) {
         const f = F[id], r = f.rig, dead = U[id].hp <= 0;
         const idleOn = !dead && !f.frozen && !hold;
@@ -485,6 +496,7 @@
         else slash(p.x, p.y, -d, h.crit ? '#ffd24a' : '#ffe6c0', h.crit ? 1.25 : 1);
       }
       number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+      if (attacker) { dealt[attacker.id] = (dealt[attacker.id] || 0) + h.dmg; if (attacker.side === 'a') combo(); }
       h.crit ? SX().crit() : SX().hit();
       // your hero's portrait shakes and flashes red when they take a hit
       if (U[h.id].side === 'a' && !skip) { const pt = $('#p_' + h.id); if (pt) { pt.classList.remove('hit'); void pt.offsetWidth; pt.classList.add('hit'); } }
@@ -686,7 +698,7 @@
           seq(pil, [[{ displayWidth: f.bw * .7, alpha: .85 }, 240], [{ displayWidth: f.bw * .15, alpha: 0 }, 560]]).then(() => pil.destroy());
           burst(ft.x, ft.y - f.bw * .2, { tex: 'plus', n: 7, tint: 0x8aff8a, sp: [20, 50], ang: [260, 280], life: [700, 1000], size: .6, grav: -120, blend: 'NORMAL' });
           burst(ft.x, ft.y - f.bw * .3, { n: 12, tint: [0xfff0a0, 0x8aff8a], sp: [20, 90], ang: [230, 310], life: [500, 900], size: .3, grav: -140 });
-          number(h.id, '+' + h.amt, 'heal'); setBars(h.id);
+          number(h.id, '+' + h.amt, 'heal'); setBars(h.id); healed[u.id] = (healed[u.id] || 0) + h.amt;
         }));
       } else if (ev.kind === 'shield_team' || ev.kind === 'self_shield') {
         await Promise.all(ev.shields.map(async (h, i) => {
@@ -880,6 +892,16 @@
       }
       await anim(t, [{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], st.win ? 1700 : 1300);
       t.remove(); starsEl && starsEl.remove();
+      // battle stats like Hero Wars: damage (and healing) per hero, best one crowned MVP
+      const mine = st.units.filter(u => u.side === 'a'), top = Math.max(1, ...mine.map(u => (dealt[u.id] || 0) + (healed[u.id] || 0)));
+      const mvp = mine.reduce((a, b) => ((dealt[b.id] || 0) + (healed[b.id] || 0) > (dealt[a.id] || 0) + (healed[a.id] || 0) ? b : a));
+      const sb = spawn('scoreboard', stageRect().width / 2, stageRect().height / 2, `<h4>Battle stats</h4>` + mine.map(u => {
+        const d = dealt[u.id] || 0, hl = healed[u.id] || 0;
+        return `<div class="sbr${u === mvp ? ' mvp' : ''}${u.hp <= 0 ? ' ko' : ''}"><img src="${A.face(u.key)}" alt=""><span class="nm">${u.name.split(' ')[0]}${u === mvp ? ' <i>MVP</i>' : ''}</span>
+          <span class="bars"><i class="d" style="--w:${100 * d / top}%"></i>${hl ? `<i class="h" style="--w:${100 * hl / top}%"></i>` : ''}</span><span class="v">${d.toLocaleString()}${hl ? `<em>+${hl.toLocaleString()}</em>` : ''}</span></div>`; }).join(''));
+      await anim(sb, [{ opacity: 0, transform: 'translate(-50%,-46%) scale(.95)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], 260, { fill: 'forwards' });
+      await new Promise(r => { const tt = setTimeout(r, 2600); sb.onclick = () => { clearTimeout(tt); r(); }; });
+      sb.remove(); document.getElementById('combo')?.remove();
     }
     $('#battle').classList.add('hidden');
     fxl.innerHTML = ''; if (window.Sfx) Sfx.music('menu');

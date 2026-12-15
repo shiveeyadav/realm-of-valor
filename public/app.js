@@ -111,8 +111,8 @@ function campaign() {
   if (window.RovMap && window.Phaser) { const m = document.querySelector('.map'); loadPoses().then(() => { if (m.isConnected) { RovMap.mount(m, { chapter: n.chapter, stage: n.stage, hero: S.team && S.team[0], pts: MAP_PTS }); m.classList.add('live'); } }); }
   $('#solo').onclick = () => { soloMode = !soloMode; localStorage.setItem('rov_solo', soloMode ? '1' : '0'); campaign(); };
   $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
-  $('#collect').onclick = async () => { try { const j = await api('idle', {}); toast(`Collected ${j.collected.gold} gold and ${j.collected.gems} gems`); render(); } catch (e) { toast(e.message); } };
-  $('#daily').onclick = async () => { try { const j = await api('daily', {}); toast(`Daily gift: ${j.gift.gold} gold, ${j.gift.gems} gems`); render(); } catch (e) { toast(e.message); } };
+  $('#collect').onclick = async () => { try { const j = await api('idle', {}); chest('Camp rewards', 'Your heroes gathered this while you were away', j.collected, render); } catch (e) { toast(e.message); } };
+  $('#daily').onclick = async () => { try { const j = await api('daily', {}); chest('Daily gift!', '', j.gift, render); } catch (e) { toast(e.message); } };
 }
 // Painted chapter map: five stages along a trail over the chapter's scenery; boss at the end.
 var MAP_PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
@@ -292,6 +292,13 @@ function team() {
     team();
   });
   $('#saveTeam').onclick = async () => { try { await api('team', { team: teamDraft }); toast('Team saved'); teamDraft = null; } catch (e) { toast(e.message); } };
+  // living formation (Phaser): the chosen heroes breathe in line and attack when tapped
+  if (window.RovShow && window.Phaser && lineup.length) {
+    RovShow.clear();
+    const fm = document.querySelector('.formation');
+    loadPoses().then(() => { if (!fm.isConnected) return; fm.classList.add('live'); fm.insertAdjacentHTML('afterbegin', '<div class="fmstage"></div>');
+      RovShow.lineup(fm.firstChild, [...lineup].reverse().filter(h => RovArt.has(h.key)).map(h => ({ key: h.key, color: h.color }))); });
+  }
 }
 
 // ---------- summon ----------
@@ -405,10 +412,17 @@ async function arena() {
       const start = await api('arena/start', { opp: b.dataset.opp });
       const casts = await playBattle(start);
       const j = await api('battle/finish', { battleId: start.battleId, casts });
-      $('#modalCard').innerHTML = `<h3 class="${j.win ? 'win' : 'lose'}">${j.win ? 'Victory!' : 'Defeat'}</h3><p>vs ${j.arena.opponent}</p>
-        <p class="ptschange ${j.arena.change >= 0 ? 'up' : 'down'}">${j.arena.change >= 0 ? '+' : ''}${j.arena.change} points → ${fmt(j.arena.points)}</p>
+      // did this fight move you into a new tier?
+      const tierOf = pts => [...A.tiers].reverse().find(t => pts >= t.min) || A.tiers[0];
+      const newTier = tierOf(j.arena.points), up = A.tiers.indexOf(newTier) > A.tiers.findIndex(t => t.name === A.tier.name);
+      $('#modalCard').innerHTML = `${up ? `<div class="rankup"><div class="tier ${newTier.name.toLowerCase()}"><span>${newTier.name}</span></div><b>RANK UP!</b></div>` : ''}<h3 class="${j.win ? 'win' : 'lose'}">${j.win ? 'Victory!' : 'Defeat'}</h3><p>vs ${j.arena.opponent}</p>
+        <p class="ptschange ${j.arena.change >= 0 ? 'up' : 'down'}">${j.arena.change >= 0 ? '+' : ''}${j.arena.change} points → <span id="ptsCount">${fmt(A.points)}</span></p>
         <p>🪙 +${fmt(j.rewards.gold)}${j.rewards.gems ? ' · 💎 +' + j.rewards.gems : ''}</p><button class="btn gold" id="mOk">Continue</button>`;
       $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { const r = $('#modalCard').getBoundingClientRect(); $('#modal').classList.add('hidden'); flyLoot(j.rewards, r); arena(); };
+      // points count up (or down) to the new total
+      const from = A.points, to = j.arena.points, t0 = performance.now();
+      const tick = now => { const k = Math.min(1, (now - t0) / 900), el = document.getElementById('ptsCount'); if (!el) return; el.textContent = fmt(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); if (up) { window.Sfx && Sfx.win(); }
     } catch (e) { toast(e.message); arena(); }
   });
 }
