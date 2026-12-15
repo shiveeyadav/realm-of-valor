@@ -488,3 +488,18 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .rankup{text-align:center;margin:-4px 0 6px;animation:rankup .7s cubic-bezier(.2,1.6,.4,1)}.rankup .tier{margin:0 auto 6px;box-shadow:0 0 30px var(--tc,#ffd24a),0 0 60px var(--tc,#ffd24a);animation:rankglow 1.2s ease-in-out infinite alternate}.rankup b{font-family:Cinzel,serif;font-size:28px;color:#ffe14a;text-shadow:0 3px 0 #000,0 0 16px #fa0}
 @keyframes rankup{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}@keyframes rankglow{to{filter:brightness(1.35)}}
 .arena-head .tier{position:relative;overflow:hidden}.arena-head .tier::after{content:'';position:absolute;inset:-50%;background:linear-gradient(105deg,#0000 40%,#fff6 50%,#0000 60%);animation:tiershine 3.5s ease-in-out infinite}@keyframes tiershine{0%,60%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+/* tower */
+.towerwrap{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:start}
+.towerstack{position:relative;max-height:62vh;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:16px;background:linear-gradient(#1c1630,#0f0c18);border:1px solid #ffffff14;scrollbar-width:none}
+.tfl{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:#ffffff0a;color:var(--dim);font-weight:700;font-size:14px;border:1px solid transparent}
+.tfl.done{background:linear-gradient(90deg,#3a2c10,#2a2010);color:var(--gold)}.tfl.boss{border-color:#ff6b6b55}.tfl.gem{border-color:#6ad7ff33}
+.tfl.next{background:linear-gradient(90deg,#f5c24233,#f5c24211);color:#fff;border-color:var(--gold);box-shadow:0 0 18px #f5c24255;animation:tpulse 1.6s ease-in-out infinite}
+@keyframes tpulse{50%{box-shadow:0 0 4px #f5c24222}}
+.tside{display:flex;flex-direction:column;gap:12px}.tside .card{margin:0}.tbar{height:8px;border-radius:4px;background:#ffffff14;margin:8px 0;overflow:hidden}.tbar i{display:block;height:100%;background:linear-gradient(90deg,#f5c242,#ff8a3d)}
+.bless{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.bless span{background:#ffffff0f;border-radius:999px;padding:4px 10px;font-size:13px}
+.bossnext{border-color:#ff6b6b88;box-shadow:0 0 30px #ff3b3b22 inset}.bossav{outline:2px solid #ff6b6b;outline-offset:2px}
+.btn.big{width:100%;padding:14px;font-size:17px;margin-top:6px}
+.blesspick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.bcard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px;border-radius:14px;border:1px solid #f5c24255;background:linear-gradient(#2a2140,#171225);color:#fff;cursor:pointer;transition:transform .15s}
+.bcard:hover{transform:translateY(-3px);border-color:var(--gold)}.bcard span{font-size:34px}.bcard small{color:var(--dim);font-size:12px;text-align:center}
+@media (max-width:600px){.towerwrap{grid-template-columns:1fr}.towerstack{flex-direction:row;overflow-x:auto;max-height:none}.towerstack .tfl{flex:none;flex-direction:column;gap:2px;padding:6px 10px}.tabs button span{font-size:10px}.tabs button{font-size:17px}}

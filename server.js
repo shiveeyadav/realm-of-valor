@@ -290,6 +290,83 @@ app.post('/api/battle/start', auth, (req, res) => {
   res.json({ battleId: id, seed, units, stage: s, state: publicState(p) });
 });
 
+
+// ---------- Tower: a daily 30-floor climb (like Hero Wars' Tower). No energy cost. ----------
+// Win a floor -> gold + pick one of three blessings that last for the rest of today's climb.
+// Every 10th floor is a boss with a big chest. Lose -> the climb stops; one revive per day for gems.
+const TOWER_FLOORS = 30, TOWER_REVIVE = 60, TOWER_EASE = +(process.env.TOWER_EASE || 0.75), TOWER_STEP = +(process.env.TOWER_STEP || 0.035);
+const BLESSINGS = [
+  { id: 'atk', name: 'Fury', desc: '+5% attack', icon: '⚔️', add: { atk: .05 } },
+  { id: 'hp', name: 'Vigor', desc: '+6% health', icon: '❤️', add: { hp: .06 } },
+  { id: 'armor', name: 'Stoneskin', desc: '+8% armor', icon: '🛡️', add: { armor: .08 } },
+  { id: 'war', name: 'Warcry', desc: '+3% attack, +4% health', icon: '📯', add: { atk: .03, hp: .04 } },
+];
+const ENEMY_KEYS = Object.keys(ENEMIES);
+function tower(p) {
+  const t = p.tower = p.tower || { best: 0 };
+  if (t.day !== today()) Object.assign(t, { day: today(), floor: 0, buff: { atk: 0, hp: 0, armor: 0 }, blessings: [], dead: false, revived: false, choice: null, gold: 0, gems: 0 });
+  return t;
+}
+function towerTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars })); }
+// Each floor is tuned to the player's own team: find how strong the enemies can be before the team
+// (no blessings, no super attacks) stops winning, then scale from 80% of that on floor 1 up past it.
+function towerFloor(p, f) { // f = 1..30
+  const team = towerTeam(p), lv = Math.max(1, Math.round(team.reduce((n, h) => n + h.level, 0) / Math.max(1, team.length)));
+  const h = crypto.createHash('sha256').update(today() + ':' + f).digest(); // same monsters for everyone today
+  const count = Math.min(5, (f <= 3 ? 2 : 3) + (f > 8) + (f > 18)), boss = f % 10 === 0;
+  const keys = Array.from({ length: count }, (_, i) => ENEMY_KEYS[h[i] % ENEMY_KEYS.length] + (boss && i === 0 ? '@boss' : ''));
+  const t = tower(p), sig = team.map(x => x.key + x.level + '.' + x.stars).join() + ':' + f;
+  t.cal = t.cal || {};
+  if (!t.cal[sig]) {
+    const wins = m => [11, 22, 33].filter(sd => simulate(team, keys.map(k => ({ key: k, level: lv, mul: m })), sd, []).win).length;
+    let lo = 0.05, hi = 8; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; wins(m) >= 2 ? lo = m : hi = m; }
+    t.cal = { [sig]: lo }; // keep only the latest
+  }
+  const mul = Math.round(t.cal[sig] * (TOWER_EASE + f * TOWER_STEP) * 1000) / 1000;
+  return { floor: f, level: lv, boss, enemies: keys.map(k => ({ key: k, level: lv, mul })), rewards: { gold: 250 + f * 90 + (boss ? 2500 : 0), gems: boss ? 60 + f * 2 : (f % 5 === 0 ? 15 : 0) } };
+}
+function towerView(p) {
+  const t = tower(p), next = t.floor < TOWER_FLOORS ? towerFloor(p, t.floor + 1) : null;
+  return { floor: t.floor, floors: TOWER_FLOORS, best: t.best, buff: t.buff, blessings: t.blessings, dead: t.dead, canRevive: t.dead && !t.revived, revive: TOWER_REVIVE, choice: t.choice,
+    earned: { gold: t.gold, gems: t.gems }, next: next && { floor: next.floor, level: next.level, boss: next.boss, enemies: next.enemies.map(e => { const [k, tag] = e.key.split('@'), E = ENEMIES[k]; return { key: k, name: (tag ? 'Chieftain ' : '') + E.name, glyph: E.glyph, color: E.color, boss: !!tag }; }), rewards: next.rewards }, done: t.floor >= TOWER_FLOORS };
+}
+app.get('/api/tower', auth, (req, res) => { const v = towerView(req.player); save(); res.json({ tower: v, state: publicState(req.player) }); });
+app.post('/api/tower/start', auth, (req, res) => {
+  const p = req.player, t = tower(p);
+  if (t.dead) return res.status(400).json({ error: 'Your team fell in the Tower today. Revive or come back tomorrow.' });
+  if (t.choice) return res.status(400).json({ error: 'Pick a blessing first.' });
+  if (t.floor >= TOWER_FLOORS) return res.status(400).json({ error: 'You reached the top today! The Tower resets tomorrow.' });
+  const fl = towerFloor(p, t.floor + 1), team = p.team.filter(k => p.heroes[k]).map(k => ({ key: k, ...p.heroes[k], buff: { ...t.buff } }));
+  const units = buildUnits(team, fl.enemies), seed = crypto.randomInt(1, 2 ** 31), id = crypto.randomBytes(12).toString('hex');
+  for (const [k, v] of pending) if (now() - v.at > 3.6e6) pending.delete(k);
+  pending.set(id, { user: p.name.toLowerCase(), seed, team, enemies: fl.enemies, at: now(), tower: { floor: fl.floor, day: t.day } });
+  res.json({ battleId: id, seed, units, stage: { chapter: 3, stage: fl.floor, chapterName: 'Tower · Floor ' + fl.floor + ' of ' + TOWER_FLOORS, boss: fl.boss, tower: true }, state: publicState(p) });
+});
+app.post('/api/tower/bless', auth, (req, res) => {
+  const p = req.player, t = tower(p); if (!t.choice) return res.status(400).json({ error: 'No blessing to pick.' });
+  const b = BLESSINGS.find(x => x.id === req.body.id && t.choice.includes(x.id)); if (!b) return res.status(400).json({ error: 'Pick one of the offered blessings.' });
+  for (const k in b.add) t.buff[k] = Math.round((t.buff[k] + b.add[k]) * 100) / 100; t.blessings.push(b.id); t.choice = null; save();
+  res.json({ tower: towerView(p), state: publicState(p) });
+});
+app.post('/api/tower/revive', auth, (req, res) => {
+  const p = req.player, t = tower(p); if (!t.dead || t.revived) return res.status(400).json({ error: 'Nothing to revive.' });
+  if (p.gems < TOWER_REVIVE) return res.status(400).json({ error: `You need ${TOWER_REVIVE} gems.` });
+  p.gems -= TOWER_REVIVE; t.dead = false; t.revived = true; save(); res.json({ tower: towerView(p), state: publicState(p) });
+});
+function towerFinish(p, b, result, res) {
+  const t = tower(p);
+  if (b.tower.day !== t.day || b.tower.floor !== t.floor + 1) return res.status(400).json({ error: 'That Tower fight has expired.' });
+  track(p, 'battles'); if (result.win) track(p, 'wins');
+  let rewards = { gold: 0, gems: 0, win: result.win };
+  if (result.win) {
+    const fl = towerFloor(p, b.tower.floor); rewards = { ...fl.rewards, win: true }; p.gold += rewards.gold; p.gems += rewards.gems; t.gold += rewards.gold; t.gems += rewards.gems;
+    t.floor = fl.floor; t.best = Math.max(t.best, t.floor);
+    if (t.floor < TOWER_FLOORS) { const pool = [...BLESSINGS].sort(() => Math.random() - .5).slice(0, 3); t.choice = pool.map(x => x.id); }
+  } else t.dead = true;
+  save();
+  return res.json({ win: result.win, rewards, tower: towerView(p), blessings: t.choice ? BLESSINGS.filter(x => t.choice.includes(x.id)) : null, state: publicState(p) });
+}
+
 // ---------- Arena: fight other players' teams (bots fill in while there are few players) ----------
 const ARENA_TRIES = 5;
 const ARENA_TIERS = [{ name: 'Bronze', min: 0, gems: 30 }, { name: 'Silver', min: 1100, gems: 60 }, { name: 'Gold', min: 1300, gems: 100 }, { name: 'Legend', min: 1600, gems: 150 }];
@@ -349,6 +426,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   const casts = Array.isArray(req.body.casts)
     ? req.body.casts.filter(c => c && Number.isInteger(c.at) && /^a[0-4]$/.test(c.unit)).slice(0, 200) : null;
   const result = simulate(b.team, b.enemies, b.seed, casts || []);
+  if (b.tower) return towerFinish(p, b, result, res);
   if (b.arena) {
     const a = arena(p), diff = Math.max(-15, Math.min(15, Math.round((b.arena.points - a.points) / 10)));
     const change = result.win ? 20 + diff : -Math.max(5, 10 - diff);

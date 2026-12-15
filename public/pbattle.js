@@ -106,7 +106,7 @@
     $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
     $('#bgLayer').innerHTML = '';
     if (window.Sfx) Sfx.music('battle');
-    $('#stageName').textContent = start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
+    $('#stageName').textContent = start.stage.tower ? start.stage.chapterName : start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
     // ---------- tween helpers (respect the speed button and Skip) ----------
     const sleep = ms => wait(ms);

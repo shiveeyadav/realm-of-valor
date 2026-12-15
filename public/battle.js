@@ -12,7 +12,7 @@ async function playBattleDom(start) {
   $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
   $('#bgLayer').innerHTML = A.scene(start.stage.chapter);
   if (window.Sfx) Sfx.music('battle');
-  $('#stageName').textContent = start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
+  $('#stageName').textContent = start.stage.tower ? start.stage.chapterName : start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
   // ---------- formation ----------
   const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);

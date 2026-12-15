@@ -26,10 +26,12 @@ function buildUnits(team, enemies) {
   return [
     ...team.map((h, i) => { const st = heroStats(h.key, h.level, h.stars);
       if (h.solo) { st.hp = Math.round(st.hp * SOLO.hp); st.atk = Math.round(st.atk * SOLO.atk); }
+      if (h.buff) { st.hp = Math.round(st.hp * (1 + (h.buff.hp || 0))); st.atk = Math.round(st.atk * (1 + (h.buff.atk || 0))); st.armor = Math.round(st.armor * (1 + (h.buff.armor || 0))); } // Tower blessings
       return unit('a', i, h.key, HEROES[h.key], st); }),
     ...enemies.map((e, i) => {
       if (e.hero) return unit('e', i, e.key, HEROES[e.key], heroStats(e.key, e.level, e.stars || 1)); // arena: another player's hero
       const [key, tag] = String(e.key).split('@'); const st = enemyStats(key, e.level);
+      if (e.mul) { st.hp = Math.round(st.hp * e.mul); st.atk = Math.round(st.atk * e.mul); } // Tower: smooth difficulty
       if (tag !== 'boss') return unit('e', i, key, ENEMIES[key], st);
       // Chapter boss: one big champion with a top health bar.
       st.hp = Math.round(st.hp * Number(process.env.BHP || 2.2)); st.atk = Math.round(st.atk * Number(process.env.BATK || 0.9)); st.armor = Math.round(st.armor * 1.2);

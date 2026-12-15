@@ -74,7 +74,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   render();
 });
 
-function render() { ({ campaign, heroes, team, summon, arena, gifts, ranks })[tab](); }
+function render() { ({ campaign, heroes, team, summon, tower: towerTab, arena, gifts, ranks })[tab](); }
 
 // ---------- campaign ----------
 function fmtTime(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; }
@@ -383,6 +383,52 @@ async function ranks() {
       <p><button class="btn small" id="logout">Log out</button></p>`;
     $('#logout').onclick = logout;
   } catch (e) { toast(e.message); }
+}
+
+
+// ---------- tower: a daily 30-floor climb with blessings ----------
+async function towerTab() {
+  $('#view').innerHTML = '<h2>Tower</h2><div class="card">Loading…</div>';
+  let T; try { T = (await api('tower')).tower; } catch (e) { toast(e.message); return; }
+  if (tab !== 'tower') return;
+  const pct = k => Math.round((T.buff[k] || 0) * 100);
+  const narrow = matchMedia('(max-width:600px)').matches, floors = Array.from({ length: T.floors }, (_, i) => narrow ? i + 1 : T.floors - i).map(f => `<div class="tfl ${f <= T.floor ? 'done' : ''} ${f === T.floor + 1 && !T.dead ? 'next' : ''} ${f % 10 === 0 ? 'boss' : f % 5 === 0 ? 'gem' : ''}"><span>${f}</span>${f % 10 === 0 ? '👑' : f % 5 === 0 ? '💎' : ''}</div>`).join('');
+  const n = T.next;
+  $('#view').innerHTML = `<h2>Tower</h2><p class="sub">Climb ${T.floors} floors a day. No energy needed. Each win gives a blessing for the rest of today's climb. Resets at midnight UTC.</p>
+    <div class="towerwrap"><div class="towerstack" id="tstack">${floors}</div>
+    <div class="tside">
+      <div class="card"><div class="row" style="justify-content:space-between"><b>Floor ${T.floor}/${T.floors}</b><small>Best ${T.best}</small></div>
+        <div class="tbar"><i style="width:${100 * T.floor / T.floors}%"></i></div>
+        <small>Earned today: 🪙 ${fmt(T.earned.gold)} · 💎 ${T.earned.gems}</small></div>
+      <div class="card"><b>Blessings</b><div class="bless">${T.blessings.length ? [['atk', '⚔️', 'attack'], ['hp', '❤️', 'health'], ['armor', '🛡️', 'armor']].filter(x => pct(x[0])).map(x => `<span>${x[1]} +${pct(x[0])}% ${x[2]}</span>`).join('') : '<small>Win a floor to choose your first blessing.</small>'}</div></div>
+      ${T.done ? `<div class="card win"><b>🏆 You conquered the Tower today!</b><p>Come back tomorrow for a new climb.</p></div>`
+        : T.dead ? `<div class="card"><b class="lose">Your team fell on floor ${T.floor + 1}.</b><p>${T.canRevive ? `Revive once to keep climbing with your blessings.` : 'The Tower resets tomorrow.'}</p>${T.canRevive ? `<button class="btn gold" id="trev">Revive · 💎 ${T.revive}</button>` : ''}</div>`
+        : n ? `<div class="card ${n.boss ? 'bossnext' : ''}"><div class="row" style="justify-content:space-between"><b>${n.boss ? '👑 Boss floor ' : 'Floor '}${n.floor}</b><small>Enemy level ${n.level}</small></div>
+          <div class="lineup">${n.enemies.map(e => `<div class="unit">${av(e, e.boss ? 'bossav' : '')}<small>${e.name}</small></div>`).join('')}</div>
+          <p>Reward: 🪙 ${fmt(n.rewards.gold)}${n.rewards.gems ? ' · 💎 ' + n.rewards.gems : ''}</p>
+          <button class="btn gold big" id="tclimb">${T.choice ? 'Pick a blessing first' : 'Climb ⚔️'}</button></div>` : ''}
+    </div></div>`;
+  const st = $('#tstack'), nx = st.querySelector('.next') || st.querySelector('.done'); if (nx) { if (narrow) st.scrollLeft = nx.offsetLeft - st.clientWidth / 2; else st.scrollTop = nx.offsetTop - st.clientHeight / 2; }
+  if ($('#trev')) $('#trev').onclick = async () => { try { await api('tower/revive', {}); toast('Your team rises again!'); towerTab(); renderTop && renderTop(); } catch (e) { toast(e.message); } };
+  if (T.choice) return pickBlessing(T.choice.map(id => BLESS[id]));
+  if ($('#tclimb')) $('#tclimb').onclick = async () => {
+    $('#tclimb').disabled = true;
+    try {
+      const start = await api('tower/start', {}); const casts = await playBattle(start);
+      const j = await api('battle/finish', { battleId: start.battleId, casts });
+      if (!j.win) { $('#modalCard').innerHTML = `<h3 class="lose">Defeat on floor ${start.stage.stage}</h3><p>${j.tower.canRevive ? `Revive for 💎 ${j.tower.revive} to keep your blessings and try again.` : 'The Tower resets tomorrow.'}</p><button class="btn gold" id="mOk">OK</button>`;
+        $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); towerTab(); }; return; }
+      const after = () => j.blessings ? pickBlessing(j.blessings) : towerTab();
+      if (start.stage.boss || j.tower.done) chest(j.tower.done ? 'Tower conquered!' : 'Boss defeated!', `Floor ${start.stage.stage}`, j.rewards, after);
+      else { flyLoot(j.rewards, $('#view')); after(); }
+    } catch (e) { toast(e.message); towerTab(); }
+  };
+}
+const BLESS = { atk: { id: 'atk', name: 'Fury', desc: '+5% attack', icon: '⚔️' }, hp: { id: 'hp', name: 'Vigor', desc: '+6% health', icon: '❤️' }, armor: { id: 'armor', name: 'Stoneskin', desc: '+8% armor', icon: '🛡️' }, war: { id: 'war', name: 'Warcry', desc: '+3% attack, +4% health', icon: '📯' } };
+function pickBlessing(list) {
+  $('#modalCard').innerHTML = `<h3 class="win">Choose a blessing</h3><p>It lasts for the rest of today's climb.</p><div class="blesspick">${list.map(b => `<button class="bcard" data-b="${b.id}"><span>${b.icon}</span><b>${b.name}</b><small>${b.desc}</small></button>`).join('')}</div>`;
+  $('#modal').classList.remove('hidden');
+  document.querySelectorAll('[data-b]').forEach(x => x.onclick = async () => { try { await api('tower/bless', { id: x.dataset.b }); } catch (e) { toast(e.message); } $('#modal').classList.add('hidden'); window.Sfx && Sfx.chest && Sfx.chest(); towerTab(); });
 }
 
 // ---------- arena ----------

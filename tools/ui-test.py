@@ -12,7 +12,7 @@ async def run(vp, tag, mobile):
         await pg.fill('#u','ui'+tag); await pg.fill('#p','uitest1'); await pg.click('button[data-mode=register]'); await pg.wait_for_timeout(1200)
         await pg.screenshot(path=f'/tmp/ui_{tag}_1welcome.png')
         await pg.click('#mOk'); await pg.wait_for_timeout(400); await pg.screenshot(path=f'/tmp/ui_{tag}_2campaign.png')
-        for t in ['heroes','team','summon','arena','gifts','ranks']:
+        for t in ['heroes','team','summon','tower','arena','gifts','ranks']:
             await pg.click(f'nav [data-tab={t}]'); await pg.wait_for_timeout(500); await pg.screenshot(path=f'/tmp/ui_{tag}_tab_{t}.png')
         await pg.click('nav [data-tab=arena]'); await pg.wait_for_timeout(800)
         await pg.click('[data-opp] >> nth=0'); await pg.wait_for_timeout(2500); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_fight.png')
