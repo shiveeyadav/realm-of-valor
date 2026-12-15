@@ -67,10 +67,10 @@
     paint('vign', 256, 256, (x, w) => radial(x, w, [[0, 'rgba(0,0,0,0)'], [.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.85)']]));
   }
 
-  function loadArt(units, k) {
+  function loadArt(units, bgName) {
     const L = S.load; let n = 0;
     const add = (key, url) => { if (!S.textures.exists(key)) { L.image(key, url); n++; } };
-    add('bg' + (k + 1), `/art/bg${k + 1}.jpg`);
+    add(bgName, `/art/${bgName}.jpg`);
     for (const u of units) {
       add('cut_' + u.key, `/art/cut/${artName(u.key)}.webp`);
       const P = POSES && POSES[u.key]; if (P) for (const p of Object.keys(P)) add(`pose_${u.key}_${p}`, `/art/pose/${u.key}_${p}.webp`);
@@ -96,7 +96,10 @@
     S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true); S.input.removeAllListeners();
     const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
     const k = ((start.stage.chapter || 1) - 1) % 3;
-    await loadArt(st.units, k);
+    // boss stages use a stormier, more dramatic version of the chapter's battlefield
+    const bossFight = st.units.some(u => u.boss), bgKey = 'bg' + (k + 1) + (bossFight ? 'b' : '');
+    await loadArt(st.units, bgKey);
+    if (!S.textures.exists(bgKey) || S.textures.get(bgKey).key === '__MISSING') { await loadArt([], 'bg' + (k + 1)); }
     const BEND = S.game.renderer.type === Phaser.WEBGL && !/[?&]stiff\b/.test(location.search), SEG = 14;
     if (S._upd) S.events.off('update', S._upd);
 
@@ -115,14 +118,14 @@
     const seq = async (t, frames) => { for (const [p, ms, e] of frames) await tw(t, p, ms, e || 'Sine.easeInOut'); };
 
     // ---------- scenery ----------
-    const bgKey = 'bg' + (k + 1), bgt = S.textures.get(bgKey).getSourceImage();
+    const bgUse = S.textures.exists(bgKey) ? bgKey : 'bg' + (k + 1), bgt = S.textures.get(bgUse).getSourceImage();
     const bs = Math.max(W / bgt.width, H / bgt.height) * 1.3; // extra margin: the camera pans and zooms on supers
-    const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgKey).setScale(bs).setDepth(-100);
+    const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgUse).setScale(bs).setDepth(-100);
     if (!LOW) S.tweens.add({ targets: bg, x: W / 2 + W * .025, scale: bs * 1.025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     bg.setScrollFactor(.55); // background moves less than the fighters when the camera pans: depth
     // soft-focus copy of the background (shown behind supers): drawn tiny and stretched back up
-    if (!S.textures.exists(bgKey + 'blur')) { const c = S.textures.createCanvas(bgKey + 'blur', 96, 96); c.getContext().drawImage(bgt, 0, 0, 96, 96); c.refresh(); }
-    const bgBlur = S.add.image(bg.x, bg.y, bgKey + 'blur').setDisplaySize(bg.displayWidth, bg.displayHeight).setDepth(-99).setAlpha(0).setScrollFactor(.55);
+    if (!S.textures.exists(bgUse + 'blur')) { const c = S.textures.createCanvas(bgUse + 'blur', 96, 96); c.getContext().drawImage(bgt, 0, 0, 96, 96); c.refresh(); }
+    const bgBlur = S.add.image(bg.x, bg.y, bgUse + 'blur').setDisplaySize(bg.displayWidth, bg.displayHeight).setDepth(-99).setAlpha(0).setScrollFactor(.55);
     S.tweens.add({ targets: bgBlur, x: bg.x + W * .025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90).setScrollFactor(0);
     if (!LOW) {
