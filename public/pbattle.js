@@ -782,7 +782,7 @@
         SX().shoot();
         const type = u.role === 'archer' ? 'arrow' : u.key === 'imp' ? 'fireball' : u.key === 'wraith' ? 'wisp' : 'orb';
         const c2 = u.role === 'archer' ? '#f0e6c0' : u.key === 'shaman' ? '#7aff9a' : u.key === 'imp' ? '#ff8a2a' : u.key === 'wraith' ? '#9af0ff' : u.role === 'healer' ? '#ffe27a' : u.color;
-        if (u.role === 'archer') await drawBow(u.id); else if (u.side === 'a') await castPose(u.id, c2); else await swing(u.id);
+        if (u.role === 'archer') await drawBow(u.id); else await castPose(u.id, c2);
         if (!skip) { const m = pos(u.id); burst(m.x, m.y, { n: 8, tint: col(c2), sp: [40, 140], size: .3 }); ring(m.x, m.y, c2, 60, 240); }
         await shoot(u.id, h.id, type, c2);
         await hitFx(h, u);

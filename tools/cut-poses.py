@@ -47,7 +47,11 @@ for key, poses in by.items():
     s = 420 / max(ow, oh)
     # re-save the original cut-out from this cleaner cut (no stray signature/specks),
     # so the battle sprite box and the pose positions use the same outline
-    t = o.crop(obb); t.thumbnail((420, 420)); t.save(f'public/art/cut/{kind}_{key}.webp', quality=86)
+    t = o.crop(obb); t.thumbnail((420, 420))
+    # keep the cut-out square (figure centred, feet on the bottom edge) so every fighter shares one scale
+    sq = Image.new('RGBA', (420, 420), (0, 0, 0, 0)); sq.paste(t, ((420 - t.width) // 2, 420 - t.height), t)
+    sq.save(f'public/art/cut/{kind}_{key}.webp', quality=86)
+    side = max(ow, oh); offx = (side - ow) / 2; offy = side - oh
     cuts = {pose: cut(f) for pose, f in poses.items()}
     # the AI often zooms in a little: make the hero the same height as the original,
     # measured on a neutral pose (walking), so raised arms in other poses still stick out
@@ -60,8 +64,9 @@ for key, poses in by.items():
         crop = p.crop(pbb); crop = crop.resize((max(1, round(pw * k * s)), max(1, round(ph * k * s))), Image.LANCZOS)
         crop.save(f'public/art/pose/{key}_{pose}.webp', quality=86)
         fp = (feet_x(pfig, pbb) - px0) * k
+        # position in % of the square cut-out box
         meta.setdefault(key, {})[pose] = {
-            'l': round(float((fo - ox0 - fp) / ow * 100), 2), 't': round(float((oh - ph * k) / oh * 100), 2),
-            'w': round(float(pw * k / ow * 100), 2), 'h': round(float(ph * k / oh * 100), 2)}
+            'l': round(float((fo - ox0 - fp + offx) / side * 100), 2), 't': round(float((oh - ph * k + offy) / side * 100), 2),
+            'w': round(float(pw * k / side * 100), 2), 'h': round(float(ph * k / side * 100), 2)}
     print(key, 'scale %.2f' % k, len(cuts), 'poses')
 json.dump(meta, open('public/art/pose/poses.json', 'w'), separators=(',', ':'))

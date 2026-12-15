@@ -215,7 +215,12 @@ function heroProfile(key) {
         <div class="skill"><b>${h.skill.name}</b> — ${h.skill.desc}</div>
         <div class="row"><button class="btn gold" id="pfLvl" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button><button class="btn" id="mOk">Close</button></div></div></div>`;
   $('#modal').classList.remove('hidden');
-  $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); heroes(); };
+  $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); window.RovShow && RovShow.clear(); heroes(); };
+  // Phaser showcase: the hero breathes on a glowing rune and fights when tapped
+  if (window.RovShow && window.Phaser && RovArt.has(key)) {
+    const box = document.querySelector('.pf-art'); window.RovShow.clear();
+    loadPoses().then(() => { if (!box.isConnected) return; box.innerHTML = '<div class="pshow"></div>'; curShow = RovShow.mount(box.firstChild, key, h.color); });
+  }
   // tap the hero: they strike a pose
   const st = document.querySelector('.pf-art .stand');
   if (st) st.onclick = () => { const up = st.querySelector('.rig .up'); window.Sfx && Sfx.hit();
@@ -227,8 +232,10 @@ function heroProfile(key) {
   };
 }
 
+let curShow = null;
 // Level up: light pillar, sparkles, LEVEL UP! and the stat gains popping up
 function levelBurst(key, before) {
+  setTimeout(() => curShow && curShow.burst && curShow.burst(), 700);
   const h = S.heroes.find(x => x.key === key), a = document.querySelector('.pf-art'); if (!a || !h) return;
   window.Sfx && Sfx.win();
   const fx = document.createElement('div'); fx.className = 'lvburst';
@@ -254,8 +261,13 @@ function summonReveal(got) {
       ${got.length > 1 ? `<p>+ ${got.length - 1} more</p>` : ''}<button class="btn gold" id="pOk">Continue</button></div>`;
     document.body.appendChild(ov);
     window.Sfx && Sfx.super();
-    setTimeout(() => { ov.classList.add('show'); window.Sfx && Sfx.chest(); }, 1100);
-    const close = () => { ov.remove(); done(); };
+    setTimeout(() => {
+      ov.classList.add('show'); window.Sfx && Sfx.chest();
+      // the pulled hero rises from the portal as a living Phaser figure
+      const st = ov.querySelector('.who .stand');
+      if (st && window.RovShow && window.Phaser && RovArt.has(best.key)) loadPoses().then(() => { st.innerHTML = '<div class="pshow sum"></div>'; RovShow.mount(st.firstChild, best.key, best.color, { intro: 'rise' }); });
+    }, 1100);
+    const close = () => { window.RovShow && RovShow.clear(); ov.remove(); done(); };
     ov.querySelector('#pOk').onclick = close;
   });
 }
