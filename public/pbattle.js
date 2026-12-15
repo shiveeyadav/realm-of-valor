@@ -327,8 +327,9 @@
     function setPose(id, p) {
       const f = F[id], m = p && hasPose(id, p) && POSES[U[id].key][p];
       if (!m) { f.pose.setVisible(false); if (f.rope) f.rope.setVisible(true); else { f.legs.setVisible(true); f.torso.setVisible(true); } f.posed = null; return; }
-      const bw = f.bw, L = f.flip ? 100 - m.l - m.w : m.l;
-      f.pose.setTexture(`pose_${U[id].key}_${p}`).setFlipX(f.flip).setPosition(-bw / 2 + bw * L / 100, -bw + bw * m.t / 100).setDisplaySize(bw * m.w / 100, bw * m.h / 100).setVisible(true);
+      // pose boxes are in % of the original painting's box (not always square)
+      const bx = f.TW * f.sc, by = f.TH * f.sc, L = f.flip ? 100 - m.l - m.w : m.l;
+      f.pose.setTexture(`pose_${U[id].key}_${p}`).setFlipX(f.flip).setPosition(-bx / 2 + bx * L / 100, -by + by * m.t / 100).setDisplaySize(bx * m.w / 100, by * m.h / 100).setVisible(true);
       f.legs.setVisible(false); f.torso.setVisible(false); if (f.rope) f.rope.setVisible(false); f.posed = p;
     }
     async function posed(id, list) { // list: [[pose, ms], ...]; ends back on the normal picture
@@ -485,6 +486,13 @@
       }
       number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
       h.crit ? SX().crit() : SX().hit();
+      // your hero's portrait shakes and flashes red when they take a hit
+      if (U[h.id].side === 'a' && !skip) { const pt = $('#p_' + h.id); if (pt) { pt.classList.remove('hit'); void pt.offsetWidth; pt.classList.add('hit'); } }
+      // energy sparks fly from the victim up into their super bar
+      if (!skip && !LOW && U[h.id].hp > 0) for (let i = 0; i < 3; i++) {
+        const o = S.add.image(p.x + rnd(-20, 20) * K, p.y, 'dot').setTint(0xffd24a).setBlendMode('ADD').setScale(.22 * K).setDepth(9450);
+        S.tweens.add({ targets: o, x: f.c.x + rnd(-10, 10) * K, y: f.c.y - f.bw * .9, scale: .08 * K, duration: (380 + i * 90) / speed, ease: 'Cubic.easeIn', delay: 60 * i / speed, onComplete: () => o.destroy() });
+      }
       if (!skip) {
         flash(h.id, 0xffffff, h.crit ? 110 : 80);
         if (hasPose(h.id, 'hurt') && !f.walking && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);

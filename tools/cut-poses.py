@@ -39,14 +39,15 @@ by = {}
 for f in files:
     key, pose = os.path.basename(f)[:-4].split('_', 1); by.setdefault(key, {})[pose] = f
 for key, poses in by.items():
-    orig = f'public/art/hero_{key}.jpg'
+    kind = 'hero' if os.path.exists(f'public/art/hero_{key}.jpg') else 'enemy'   # heroes and monsters
+    orig = f'public/art/{kind}_{key}.jpg'
     if not os.path.exists(orig): continue
     o, obb, ofig = cut(orig)
     ox0, oy0, ox1, oy1 = obb; ow, oh = ox1 - ox0, oy1 - oy0
     s = 420 / max(ow, oh)
     # re-save the original cut-out from this cleaner cut (no stray signature/specks),
     # so the battle sprite box and the pose positions use the same outline
-    t = o.crop(obb); t.thumbnail((420, 420)); t.save(f'public/art/cut/hero_{key}.webp', quality=86)
+    t = o.crop(obb); t.thumbnail((420, 420)); t.save(f'public/art/cut/{kind}_{key}.webp', quality=86)
     cuts = {pose: cut(f) for pose, f in poses.items()}
     # the AI often zooms in a little: make the hero the same height as the original,
     # measured on a neutral pose (walking), so raised arms in other poses still stick out
