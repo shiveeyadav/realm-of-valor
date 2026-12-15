@@ -164,7 +164,7 @@
     vign.setScrollFactor(0); dimR.setScrollFactor(0);
 
     // ---------- formation ----------
-    const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
+    const FRONT = { tank: 0, warrior: 1, enemy: 1, titan: 0 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
     const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
     const SLOTS = [[38, 75], [33, 94], [25, 65], [19, 85], [9, 74]];
     const place = side => {
@@ -178,7 +178,7 @@
     for (const u of st.units) {
       const tex = S.textures.exists('cut_' + u.key) ? 'cut_' + u.key : 'dot';
       const src = S.textures.get(tex).getSourceImage(), TW = src.width, TH = src.height;
-      const bw = W * (narrow ? .22 : .14) * (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : 1), sc = bw / TW;
+      const bw = W * (narrow ? .22 : .14) * (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : u.role === 'titan' ? 1.18 : 1), sc = bw / TW;
       const flip = u.side === 'e' && u.role !== 'enemy', dir = u.side === 'a' ? 1 : -1;
       const hx = u._x / 100 * W, hy = u._y / 100 * H;
       const c = S.add.container(hx, hy).setDepth(hy);

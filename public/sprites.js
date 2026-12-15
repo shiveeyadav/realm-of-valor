@@ -138,9 +138,9 @@
   function glowDef() { return `<filter id="glow${uid}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`; }
 
   // Painted art (made on RunPod) for every hero and monster; falls back to the SVG drawings.
-  const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra',
+  const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris',
     'drake','goblin','imp','shaman','skeleton','troll','wolf','wraith']);
-  const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra']);
+  const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris']);
   const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
   function art(key) { return ART.has(key) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
   function face(key) { return ART.has(key) ? `/art/face/${artName(key)}.jpg` : ''; }

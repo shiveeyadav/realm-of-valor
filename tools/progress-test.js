@@ -28,3 +28,17 @@ let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS '
  r=await call2('guild/leave',{}); ok('leave',r.s===200); r=await call('guild'); ok('member count',r.j.guild.members.length===1);
  console.log('pass',pass,'fail',fail);
 })();
+// titans
+(async()=>{ await new Promise(r=>setTimeout(r,4000));
+ const call=mk((await mk()('register',{username:'ti'+Date.now()%1e5,password:'titan12345'})).j.token);
+ let r=await call('titans'); ok('titans view',r.j.titans.length===4&&r.j.freeTitan);
+ r=await call('valley/start',{}); ok('valley needs titan',r.s===400);
+ r=await call('titans/unlock',{key:'gromm'}); ok('free titan',r.s===200);
+ r=await call('titans/unlock',{key:'ignar'}); ok('second titan needs souls',r.s===400);
+ r=await call('team',{team:['gromm']}); ok('titan not in hero team',r.s===400);
+ let wins=0; for(let i=0;i<3;i++){ const s=await call('valley/start',{}); const f=await call('battle/finish',{battleId:s.j.battleId,casts:[]}); if(f.j.win)wins++; }
+ r=await call('titans'); ok('valley fights + rewards',r.j.valley.tries===0, `wins ${wins} potions ${r.j.potions} souls ${r.j.titans.map(t=>t.souls).join(',')}`);
+ r=await call('valley/start',{}); ok('valley tries limited',r.s===400);
+ if(r.j) { const t=(await call('titans')).j; if(t.potions>=t.titans.find(x=>x.key==='gromm').potionCost){ r=await call('titans/levelup',{key:'gromm'}); ok('titan level up',r.s===200,r.j.error||''); } }
+ console.log('titans done');
+})();

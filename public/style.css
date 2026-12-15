@@ -521,3 +521,7 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .gchat input,.card input{background:#0006;border:1px solid #ffffff22;border-radius:10px;padding:9px 12px;color:#fff;min-width:0}
 .glist{display:flex;flex-direction:column;gap:8px}.grow{display:flex;justify-content:space-between;align-items:center;margin:0}
 @media (max-width:700px){.gcols{grid-template-columns:1fr}.card .row{flex-wrap:wrap}}
+.titans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0}.titan{margin:0;display:flex;flex-direction:column;gap:6px;border-color:color-mix(in srgb,var(--c) 55%,transparent);background:radial-gradient(circle at 50% 20%,color-mix(in srgb,var(--c) 30%,transparent),transparent 65%),var(--card,#1a1528)}
+.titan .tart{height:170px;display:flex;justify-content:center;align-items:flex-end;font-size:80px}.titan .tart img{max-height:100%;max-width:100%;filter:drop-shadow(0 8px 16px #0008)}
+.titan.locked .tart img{filter:grayscale(.85) brightness(.6) drop-shadow(0 8px 16px #0008)}.titan h3{margin:0}.titan h3 small{color:var(--gold)}.titan .skill{font-size:13px}
+.valley{border-color:#9fb8ff66}

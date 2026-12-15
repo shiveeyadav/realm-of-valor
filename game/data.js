@@ -71,4 +71,12 @@ function stageInfo(index) {
   };
 }
 
-module.exports = { HEROES, RARITY, STARTERS, ENEMIES, CHAPTERS, stageInfo };
+// Titans: giant elemental fighters with their own team and mode (Titan Valley). They share the battle code with heroes.
+const TITANS = {
+  ignar:  { name: 'Ignar',  element: 'fire',  role: 'titan', rarity: 'titan', color: '#e2552c', glyph: '🌋', hp: 3200, atk: 190, armor: 55, speed: 95,  skill: { name: 'Magma Wave',     type: 'aoe',         power: 2.1, desc: 'A wave of lava hits all enemies for 210% attack.' } },
+  nerith: { name: 'Nerith', element: 'water', role: 'titan', rarity: 'titan', color: '#2a9fd6', glyph: '🌊', hp: 3000, atk: 150, armor: 50, speed: 100, skill: { name: 'Tidal Blessing', type: 'heal_team',   power: 2.0, desc: 'Heals all titans for 200% attack.' } },
+  gromm:  { name: 'Gromm',  element: 'earth', role: 'titan', rarity: 'titan', color: '#6f9a3a', glyph: '🪨', hp: 4200, atk: 120, armor: 95, speed: 80,  skill: { name: 'Stone Wall',     type: 'shield_team', power: 0.8, desc: 'Shields all titans for 80% attack ×4.' } },
+  aeris:  { name: 'Aeris',  element: 'air',   role: 'titan', rarity: 'titan', color: '#9fb8ff', glyph: '🌪️', hp: 2700, atk: 210, armor: 40, speed: 125, skill: { name: 'Thunderstrike',  type: 'snipe',       power: 3.0, desc: 'Lightning hits the weakest enemy for 300% attack.' } },
+};
+Object.assign(HEROES, TITANS);
+module.exports = { HEROES, RARITY, STARTERS, ENEMIES, CHAPTERS, stageInfo, TITANS };

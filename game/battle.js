@@ -31,7 +31,7 @@ function buildUnits(team, enemies) {
       const base = HEROES[h.key], sk = skillMul(h);
       return unit('a', i, h.key, sk > 1 ? { ...base, skill: { ...base.skill, power: Math.round(base.skill.power * sk * 100) / 100 } } : base, st); }),
     ...enemies.map((e, i) => {
-      if (e.hero) return unit('e', i, e.key, HEROES[e.key], heroStats(e.key, e.level, e.stars || 1, e)); // arena: another player's hero
+      if (e.hero) { const st = heroStats(e.key, e.level, e.stars || 1, e); if (e.mul) { st.hp = Math.round(st.hp * e.mul); st.atk = Math.round(st.atk * e.mul); } return unit('e', i, e.key, HEROES[e.key], st); } // arena: another player's hero; valley: guardian titans
       const [key, tag] = String(e.key).split('@'); const st = enemyStats(key, e.level);
       if (e.mul) { st.hp = Math.round(st.hp * e.mul); st.atk = Math.round(st.atk * e.mul); } // Tower: smooth difficulty
       if (tag !== 'boss') return unit('e', i, key, ENEMIES[key], st);

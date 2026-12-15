@@ -3,7 +3,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { HEROES, RARITY, STARTERS, ENEMIES, stageInfo } = require('./game/data');
+const { HEROES, RARITY, STARTERS, ENEMIES, stageInfo, TITANS } = require('./game/data');
 const { simulate, buildUnits, heroStats, enemyStats, power } = require('./game/battle');
 const PG = require('./game/progress');
 
@@ -263,6 +263,7 @@ app.get('/api/me', auth, (req, res) => res.json({ state: publicState(req.player)
 app.post('/api/team', auth, (req, res) => {
   const team = Array.isArray(req.body.team) ? [...new Set(req.body.team)] : [];
   if (!team.length || team.length > 5) return res.status(400).json({ error: 'Pick 1 to 5 heroes.' });
+  if (team.some(k => TITANS[k])) return res.status(400).json({ error: 'Titans fight in Titan Valley, not in the hero team.' });
   if (team.some(k => !req.player.heroes[k])) return res.status(400).json({ error: 'You do not own one of those heroes.' });
   req.player.team = team; save();
   res.json({ state: publicState(req.player) });
@@ -425,7 +426,7 @@ app.post('/api/outland/start', auth, (req, res) => {
 });
 function outlandFinish(p, b, result, res) {
   const o = outland(p); track(p, 'battles'); let rewards = { gold: 300, gems: 0, win: false };
-  if (result.win) { const f = outlandFight(p, OUTLAND.find(x => x.id === b.outland.boss)); rewards = { gold: f.rewards.gold, gems: f.rewards.gems, win: true }; rewards.items = dropItems(p, f.rewards.items); o.lv[b.outland.boss] = b.outland.lv + 1; track(p, 'wins'); }
+  if (result.win) { const f = outlandFight(p, OUTLAND.find(x => x.id === b.outland.boss)); rewards = { gold: f.rewards.gold, gems: f.rewards.gems, win: true }; rewards.items = dropItems(p, f.rewards.items); rewards.souls = giveSouls(p, 3); o.lv[b.outland.boss] = b.outland.lv + 1; track(p, 'wins'); }
   p.gold += rewards.gold; p.gems += rewards.gems; save();
   return res.json({ win: result.win, rewards, outland: { boss: b.outland.boss, lv: o.lv[b.outland.boss] || 1 }, state: publicState(p) });
 }
@@ -499,7 +500,7 @@ function raidFinish(p, b, result, res) {
   const dmg = (result.log || []).reduce((n, e) => n + (e.hits || []).filter(h => String(h.id).startsWith('e')).reduce((m, h) => m + (h.dmg || 0), 0), 0);
   let killed = false; const rewards = { gold: 500 + Math.round(dmg / 20), gems: 0, win: result.win };
   if (g) { const r = raid(g); if (r.lv === b.raid.lv && r.hp > 0) { r.hp -= dmg; r.dmg[me] = (r.dmg[me] || 0) + dmg; if (r.hp <= 0) { killed = true; r.hp = 0; g.chat.push({ sys: true, text: `${p.name} landed the final blow on the raid boss!`, at: now() }); g.raidWins = Object.fromEntries(Object.keys(r.dmg).map(n => [n, r.lv])); } } }
-  rewards.items = dropItems(p, 1 + (killed ? 2 : 0)); if (killed) rewards.gems = 100;
+  rewards.items = dropItems(p, 1 + (killed ? 2 : 0)); rewards.souls = giveSouls(p, 2); if (killed) rewards.gems = 100;
   p.gold += rewards.gold; p.gems += rewards.gems; save();
   res.json({ win: result.win, rewards, raid: { dmg: Math.round(dmg), killed }, guild: g ? guildView(g, p) : null, state: publicState(p) });
 }
@@ -508,6 +509,61 @@ app.post('/api/guild/raid/claim', auth, (req, res) => {
   const lv = g.raidWins[me]; delete g.raidWins[me]; const reward = { gems: 150 + lv * 30, gold: 5000 + lv * 1500 }; reward.items = dropItems(p, 3 + lv); p.gems += reward.gems; p.gold += reward.gold; save();
   res.json({ reward, guild: guildView(g, p), state: publicState(p) });
 });
+
+
+// ---------- Titans + Titan Valley ----------
+const TITAN_UNLOCK = 40, TITAN_STAR = [0, 20, 40, 80, 120, 200], VALLEY_TRIES = 3;
+function titansOf(p) { p.titans = p.titans || {}; p.titanSouls = p.titanSouls || {}; p.potions = p.potions || 0; return p.titans; }
+const potionCost = lv => 5 + lv * 3;
+function titanView(p) {
+  const T = titansOf(p);
+  return Object.entries(TITANS).map(([k, b]) => { const t = T[k], st = t ? heroStats(k, t.level, t.stars) : null;
+    return { key: k, name: b.name, element: b.element, color: b.color, glyph: b.glyph, skill: b.skill, owned: !!t, level: t ? t.level : 0, stars: t ? t.stars : 0, souls: p.titanSouls[k] || 0,
+      unlock: TITAN_UNLOCK, starCost: t && t.stars < 6 ? TITAN_STAR[t.stars] : null, potionCost: t ? potionCost(t.level) : null, ...(st ? { hp: st.hp, atk: st.atk, armor: st.armor, power: power(st) } : {}) }; });
+}
+function giveSouls(p, n) { titansOf(p); const ks = Object.keys(TITANS), got = {}; for (let i = 0; i < n; i++) { const k = ks[crypto.randomInt(0, ks.length)]; p.titanSouls[k] = (p.titanSouls[k] || 0) + 1; got[k] = (got[k] || 0) + 1; } return got; }
+function valley(p) { const v = p.valley = p.valley || { lv: 1 }; if (v.day !== today()) { v.day = today(); v.used = 0; } return v; }
+function valleyFight(p) {
+  const v = valley(p), T = titansOf(p), team = Object.entries(T).map(([k, t]) => ({ key: k, level: t.level, stars: t.stars }));
+  const ks = Object.keys(TITANS), h = crypto.createHash('sha256').update(today() + ':valley:' + v.lv).digest();
+  const foes = Array.from({ length: Math.min(4, 1 + Math.floor(v.lv / 3) + 1) }, (_, i) => ks[h[i] % ks.length]);
+  const tl = Math.max(1, Math.round(team.reduce((n, x) => n + x.level, 0) / Math.max(1, team.length)));
+  const sig = 'val:' + v.lv + ':' + team.map(x => x.key + x.level + '.' + x.stars).join();
+  v.cal = v.cal || {};
+  if (team.length && !v.cal[sig]) { const wins = m => [11, 22, 33].filter(sd => simulate(team, foes.map(k => ({ key: k, level: tl, hero: true, mul: m })), sd, []).win).length; let lo = .05, hi = 8; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; wins(m) >= 2 ? lo = m : hi = m; } v.cal = { [sig]: lo }; }
+  const mul = Math.round((v.cal[sig] || 1) * (0.8 + 0.05 * v.lv) * 1000) / 1000;
+  return { lv: v.lv, team, enemies: foes.map(k => ({ key: k, level: tl, hero: true, mul })), rewards: { gold: 1000 + v.lv * 300, potions: 6 + v.lv, souls: 4 + Math.floor(v.lv / 2) } };
+}
+app.get('/api/titans', auth, (req, res) => { const p = req.player; titansOf(p); const v = valley(p), f = Object.keys(p.titans).length ? valleyFight(p) : null; save();
+  res.json({ titans: titanView(p), potions: p.potions, freeTitan: !Object.keys(p.titans).length, valley: { lv: v.lv, tries: VALLEY_TRIES - v.used, max: VALLEY_TRIES, enemies: f ? f.enemies.map(e => ({ key: e.key, name: TITANS[e.key].name, color: TITANS[e.key].color, glyph: TITANS[e.key].glyph })) : [], rewards: f && f.rewards }, state: publicState(p) }); });
+app.post('/api/titans/unlock', auth, (req, res) => {
+  const p = req.player, T = titansOf(p), k = req.body.key; if (!TITANS[k]) return res.status(400).json({ error: 'Unknown titan.' }); if (T[k]) return res.status(400).json({ error: 'You already have this titan.' });
+  const free = !Object.keys(T).length; if (!free && (p.titanSouls[k] || 0) < TITAN_UNLOCK) return res.status(400).json({ error: `You need ${TITAN_UNLOCK} ${TITANS[k].name} soul stones.` });
+  if (!free) p.titanSouls[k] -= TITAN_UNLOCK; T[k] = { level: 1, stars: 1 }; save(); res.json({ ok: true, state: publicState(p) });
+});
+app.post('/api/titans/levelup', auth, (req, res) => {
+  const p = req.player, t = titansOf(p)[req.body.key]; if (!t) return res.status(400).json({ error: 'Unlock this titan first.' });
+  const c = potionCost(t.level); if (p.potions < c) return res.status(400).json({ error: `You need ${c} titan potions. Win in Titan Valley to get more.` });
+  if (t.level >= 10 + p.stage * 2) return res.status(400).json({ error: 'Titan level is capped by your campaign progress.' });
+  p.potions -= c; t.level++; save(); res.json({ ok: true, state: publicState(p) });
+});
+app.post('/api/titans/evolve', auth, (req, res) => {
+  const p = req.player, k = req.body.key, t = titansOf(p)[k]; if (!t) return res.status(400).json({ error: 'Unlock this titan first.' }); if (t.stars >= 6) return res.status(400).json({ error: 'Max stars.' });
+  const c = TITAN_STAR[t.stars]; if ((p.titanSouls[k] || 0) < c) return res.status(400).json({ error: `You need ${c} soul stones.` });
+  p.titanSouls[k] -= c; t.stars++; save(); res.json({ ok: true, state: publicState(p) });
+});
+app.post('/api/valley/start', auth, (req, res) => {
+  const p = req.player, v = valley(p); if (!Object.keys(titansOf(p)).length) return res.status(400).json({ error: 'Unlock a titan first.' });
+  if (v.used >= VALLEY_TRIES) return res.status(400).json({ error: 'No Titan Valley tries left today.' });
+  const f = valleyFight(p); v.used++; const seed = crypto.randomInt(1, 2 ** 31), id = crypto.randomBytes(12).toString('hex');
+  pending.set(id, { user: p.name.toLowerCase(), seed, team: f.team, enemies: f.enemies, at: now(), valley: { lv: f.lv } }); save();
+  res.json({ battleId: id, seed, units: buildUnits(f.team, f.enemies), stage: { chapter: 1, stage: f.lv, chapterName: `Titan Valley · level ${f.lv}`, boss: false, tower: true }, state: publicState(p) });
+});
+function valleyFinish(p, b, result, res) {
+  const v = valley(p); track(p, 'battles'); let rewards = { gold: 300, win: false };
+  if (result.win) { const f = valleyFight(p); rewards = { gold: f.rewards.gold, potions: f.rewards.potions, win: true }; rewards.souls = giveSouls(p, f.rewards.souls); p.potions += f.rewards.potions; if (b.valley.lv === v.lv) v.lv++; track(p, 'wins'); }
+  p.gold += rewards.gold; save(); res.json({ win: result.win, rewards, valley: { lv: v.lv }, state: publicState(p) });
+}
 
 // ---------- Arena: fight other players' teams (bots fill in while there are few players) ----------
 const ARENA_TRIES = 5;
@@ -525,7 +581,7 @@ function makeOpps(p) {
   const real = Object.values(db.users).map(u => u.player).filter(o => o.name.toLowerCase() !== p.name.toLowerCase() && o.team && o.team.length)
     .map(o => ({ id: 'p:' + o.name.toLowerCase(), name: o.name, points: arena(o).points, team: arenaTeam(o), bot: false }))
     .sort((x, y) => Math.abs(x.points - a.points) - Math.abs(y.points - a.points)).slice(0, 3);
-  const keys = Object.keys(HEROES), opps = [...real];
+  const keys = Object.keys(HEROES).filter(k => !TITANS[k]), opps = [...real];
   for (let i = 0; opps.length < 3; i++) {
     const lv = Math.max(1, avg + [-1, 0, 1][opps.length % 3]);
     const team = [...keys].sort(() => Math.random() - .5).slice(0, Math.max(3, Math.min(5, mine.length))).map(k => ({ key: k, level: lv, stars: 1 }));
@@ -571,6 +627,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   if (b.tower) return towerFinish(p, b, result, res);
   if (b.outland) return outlandFinish(p, b, result, res);
   if (b.raid) return raidFinish(p, b, result, res);
+  if (b.valley) return valleyFinish(p, b, result, res);
   if (b.arena) {
     const a = arena(p), diff = Math.max(-15, Math.min(15, Math.round((b.arena.points - a.points) / 10)));
     const change = result.win ? 20 + diff : -Math.max(5, 10 - diff);

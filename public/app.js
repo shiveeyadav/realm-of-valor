@@ -401,11 +401,34 @@ async function ranks() {
 
 // ---------- modes: Tower, Outland and Guild ----------
 let mode = localStorage.getItem('rov_mode') || 'tower';
-function modes() { ({ tower: towerTab, outland: outlandTab, guild: guildTab })[mode] ? ({ tower: towerTab, outland: outlandTab, guild: guildTab })[mode]() : towerTab(); }
-const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['guild', '🏰 Guild']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function modes() { const M = { tower: towerTab, outland: outlandTab, titans: titansTab, guild: guildTab }; (M[mode] || towerTab)(); }
+const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['titans', '🗿 Titans'], ['guild', '🏰 Guild']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-mode2]'); if (!b) return; mode = b.dataset.mode2; localStorage.setItem('rov_mode', mode); modes(); });
 async function fightThen(startPath, body, done) {
   const start = await api(startPath, body); const casts = await playBattle(start); const j = await api('battle/finish', { battleId: start.battleId, casts }); done(j, start);
+}
+async function titansTab() {
+  $('#view').innerHTML = modeBar() + '<div class="card">Loading…</div>';
+  let D; try { D = await api('titans'); } catch (e) { toast(e.message); return; } if (tab !== 'tower' || mode !== 'titans') return;
+  const V = D.valley, EL = { fire: '🔥', water: '💧', earth: '🌿', air: '🌪️' };
+  $('#view').innerHTML = modeBar() + `<h2>Titans</h2><p class="sub">Giant elemental warriors with their own team. Collect soul stones from Titan Valley, Outland and guild raids to unlock and evolve them. ⚗️ Potions: <b>${D.potions}</b></p>
+    ${D.freeTitan ? '<div class="card bossnext"><b>🎁 Your first titan is free!</b> Pick one below.</div>' : ''}
+    <div class="titans">${D.titans.map(t => `<div class="card titan ${t.owned ? '' : 'locked'}" style="--c:${t.color}"><div class="tart">${window.RovArt && RovArt.has(t.key) ? `<img src="/art/cut/hero_${t.key}.webp" alt="">` : t.glyph}</div>
+      <h3>${EL[t.element]} ${t.name} ${t.owned ? `<small>Lv ${t.level}</small>` : ''}</h3>${t.owned ? `<div class="stars">${stars(t.stars)}</div><div class="pf-stats"><span>HP<b>${fmt(t.hp)}</b></span><span>ATK<b>${fmt(t.atk)}</b></span><span>Power<b>${fmt(t.power)}</b></span></div>` : ''}
+      <div class="skill"><b>${t.skill.name}</b> — ${t.skill.desc}</div><small>Soul stones: <b>${t.souls}</b>${t.owned ? (t.starCost ? ` / ${t.starCost} to evolve` : ' · max stars') : ` / ${t.unlock} to unlock`}</small>
+      <div class="row">${t.owned ? `<button class="btn small gold" data-tl="${t.key}" ${D.potions >= t.potionCost ? '' : 'disabled'}>Level up · ⚗️ ${t.potionCost}</button><button class="btn small" data-te="${t.key}" ${t.starCost && t.souls >= t.starCost ? '' : 'disabled'}>Evolve ★</button>`
+        : `<button class="btn small ${D.freeTitan || t.souls >= t.unlock ? 'gold' : ''}" data-tu="${t.key}" ${D.freeTitan || t.souls >= t.unlock ? '' : 'disabled'}>${D.freeTitan ? 'Take for free' : 'Unlock'}</button>`}</div></div>`).join('')}</div>
+    ${D.freeTitan ? '' : `<div class="card valley"><div class="row" style="justify-content:space-between"><b>⛰️ Titan Valley · level ${V.lv}</b><small>${V.tries}/${V.max} tries today</small></div>
+      <p>All your titans fight the guardians of the valley. Each win opens the next level.</p><div class="lineup">${V.enemies.map(e => `<div class="unit">${av(e, 'bossav')}<small>${e.name}</small></div>`).join('')}</div>
+      <p>Reward: 🪙 ${fmt(V.rewards.gold)} · ⚗️ ${V.rewards.potions} potions · 🗿 ${V.rewards.souls} soul stones</p><button class="btn gold big" id="vGo" ${V.tries ? '' : 'disabled'}>Fight ⚔️</button></div>`}`;
+  const act = async (path, body, msg) => { try { await api(path, body); msg && toast(msg); titansTab(); } catch (e) { toast(e.message); } };
+  document.querySelectorAll('[data-tu]').forEach(b => b.onclick = () => act('titans/unlock', { key: b.dataset.tu }, 'A titan joins you!'));
+  document.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => act('titans/levelup', { key: b.dataset.tl }));
+  document.querySelectorAll('[data-te]').forEach(b => b.onclick = () => act('titans/evolve', { key: b.dataset.te }, 'Your titan evolved!'));
+  if ($('#vGo')) $('#vGo').onclick = async () => { $('#vGo').disabled = true;
+    try { await fightThen('valley/start', {}, j => j.win ? chest('Valley conquered!', `Next: level ${j.valley.lv}`, { gold: j.rewards.gold }, titansTab) || toast(`⚗️ +${j.rewards.potions} potions · 🗿 +${Object.values(j.rewards.souls || {}).reduce((a, b) => a + b, 0)} soul stones`)
+      : (() => { $('#modalCard').innerHTML = '<h3 class="lose">Defeat</h3><p>Level up and evolve your titans, then try again.</p><button class="btn gold" id="mOk">OK</button>'; $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); titansTab(); }; })()); }
+    catch (e) { toast(e.message); titansTab(); } };
 }
 async function outlandTab() {
   $('#view').innerHTML = modeBar() + '<div class="card">Loading…</div>';
