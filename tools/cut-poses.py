@@ -44,15 +44,26 @@ for key, poses in by.items():
     if not os.path.exists(orig): continue
     o, obb, ofig = cut(orig)
     ox0, oy0, ox1, oy1 = obb; ow, oh = ox1 - ox0, oy1 - oy0
-    s = 420 / max(ow, oh)
+    s = 560 / max(ow, oh)
     # re-save the original cut-out from this cleaner cut (no stray signature/specks),
     # so the battle sprite box and the pose positions use the same outline
-    t = o.crop(obb); t.thumbnail((420, 420))
+    t = o.crop(obb); t.thumbnail((560, 560))
     # keep the cut-out square (figure centred, feet on the bottom edge) so every fighter shares one scale
-    sq = Image.new('RGBA', (420, 420), (0, 0, 0, 0)); sq.paste(t, ((420 - t.width) // 2, 420 - t.height), t)
+    sq = Image.new('RGBA', (560, 560), (0, 0, 0, 0)); sq.paste(t, ((560 - t.width) // 2, 560 - t.height), t)
     sq.save(f'public/art/cut/{kind}_{key}.webp', quality=86)
     side = max(ow, oh); offx = (side - ow) / 2; offy = side - oh
     cuts = {pose: cut(f) for pose, f in poses.items()}
+    # the AI sometimes turns the character around: mirror any pose that matches the mirrored original better
+    def sig(img, bb):
+        t = img.crop(bb).convert('RGBA'); bgc = Image.new('RGBA', t.size, (128, 128, 128, 255)); bgc.alpha_composite(t)
+        return np.asarray(bgc.convert('RGB').resize((40, 40), Image.BILINEAR)).astype(np.float32)
+    so = sig(o, obb); som = so[:, ::-1]
+    for pose in list(cuts):
+        p, pbb, pfig = cuts[pose]; sp = sig(p, pbb)
+        d, dm = ((sp - so) ** 2).mean(), ((sp - som) ** 2).mean()
+        if dm < d * 0.88:
+            W0 = p.width; p = p.transpose(Image.FLIP_LEFT_RIGHT); pfig = pfig[:, ::-1]; pbb = (W0 - pbb[2], pbb[1], W0 - pbb[0], pbb[3])
+            cuts[pose] = (p, pbb, pfig); print('  mirrored', key, pose, round(float(d)), round(float(dm)))
     # the AI often zooms in a little: make the hero the same height as the original,
     # measured on a neutral pose (walking), so raised arms in other poses still stick out
     ref = next((cuts[p] for p in ('walk1', 'walk2', 'hurt') if p in cuts), None)

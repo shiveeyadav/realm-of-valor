@@ -156,7 +156,7 @@
     if (f) return f(u.color);
     return hero({ color: u.color, weapon: W.sword() });
   }
-  const SIZE = { troll: 1.3, drake: 1.6, wolf: 1.05, imp: .9, goblin: .92 };
+  const SIZE = { troll: 1.3, drake: 1.3, wolf: 1.05, imp: .92, goblin: .95 };
 
   // ---------- backgrounds ----------
   function scene(chapter) {

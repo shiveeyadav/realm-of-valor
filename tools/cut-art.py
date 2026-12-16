@@ -21,7 +21,7 @@ for f in sorted(glob.glob('public/art/hero_*.jpg')+glob.glob('public/art/enemy_*
     rgba=Image.open(f).convert('RGBA'); rgba.putalpha(a)
     bb=rgba.getbbox(); rgba=rgba.crop(bb)
     name=os.path.basename(f)[:-4]
-    t=rgba.copy(); t.thumbnail((420,420)); t.save(f'public/art/cut/{name}.webp', quality=86)
+    t=rgba.copy(); t.thumbnail((560,560)); t.save(f'public/art/cut/{name}.webp', quality=88)
     # square face crop from original (top part) for avatars
     o=Image.open(f).convert('RGB'); x0,y0,x1,y1=bb; cw=x1-x0; s=int(min(cw, (y1-y0))*0.55)
     cx=(x0+x1)//2; fc=o.crop((cx-s//2, y0, cx+s//2, y0+s)).resize((160,160)); fc.save(f'public/art/face/{name}.jpg',quality=82)

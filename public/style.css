@@ -525,3 +525,51 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .titan .tart{height:170px;display:flex;justify-content:center;align-items:flex-end;font-size:80px}.titan .tart img{max-height:100%;max-width:100%;filter:drop-shadow(0 8px 16px #0008)}
 .titan.locked .tart img{filter:grayscale(.85) brightness(.6) drop-shadow(0 8px 16px #0008)}.titan h3{margin:0}.titan h3 small{color:var(--gold)}.titan .skill{font-size:13px}
 .valley{border-color:#9fb8ff66}
+
+/* ===== Battle v3: full-screen arena with the HUD drawn over it (like Hero Wars) ===== */
+#battle .arena{position:relative;display:block;width:100vw;height:100dvh;max-height:none;border-radius:0;border:0;box-shadow:none;background:#120d18}
+#battle .stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;max-height:none}
+#battle .btop{position:absolute;top:0;left:0;right:0;z-index:60;background:none;padding:10px 12px;align-items:flex-start;pointer-events:none;flex-wrap:nowrap}
+#battle .btop>*{pointer-events:auto}
+#battle .sname{background:linear-gradient(#4a3018,#2a1a0c);border:2px solid #d9a54a;border-radius:10px;padding:6px 14px;color:#ffe9b8;font-size:14px;box-shadow:0 3px 0 #000a,inset 0 1px 0 #ffffff30;text-shadow:0 2px 0 #000;max-width:46vw}
+#battle .btop .bctrl{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#battle .btop .btn.small{border-radius:12px;background:linear-gradient(#5a3a1c,#2e1d0e);border:2px solid #d9a54a;color:#ffe9b8;font-weight:800;box-shadow:0 3px 0 #000a,inset 0 1px 0 #ffffff30;text-shadow:0 1px 0 #000;padding:6px 11px}
+#battle .btop .btn.small.gold{background:linear-gradient(#ffe27a,#d99a1a);color:#3a2200;text-shadow:none;border-color:#fff1b0}
+#battle .tip{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:55;background:#000a;color:#fff;border-radius:999px;padding:4px 14px;font-size:12px;white-space:nowrap;pointer-events:none;animation:tipfade 6s forwards}
+@keyframes tipfade{0%,75%{opacity:1}100%{opacity:0}}
+#battle .hud{position:absolute;left:0;right:0;bottom:0;z-index:60;background:linear-gradient(#0000,#0008 45%,#000b);padding:22px 10px calc(10px + env(safe-area-inset-bottom));gap:clamp(6px,1.6vw,14px)}
+#battle .pt{width:clamp(56px,11vw,82px);color:#fff}
+#battle .pt .ring{width:clamp(52px,10vw,74px);height:clamp(52px,10vw,74px);border-radius:12px;padding:0;border:3px solid #d9a54a;background:linear-gradient(#5a3a1c,#2e1d0e);box-shadow:0 3px 0 #000a,inset 0 0 0 2px #00000060;overflow:hidden}
+#battle .pt .face{border-radius:8px}
+#battle .pt .pn{font-weight:800;text-shadow:0 1px 0 #000;font-size:11px}
+#battle .pt .php,#battle .pt .pen{display:block;width:100%;height:6px;background:#000c;border-radius:3px;overflow:hidden;border:1px solid #000}
+#battle .pt .php b{background:linear-gradient(#8df07a,#2fae3a)}
+#battle .pt .pen{height:5px}#battle .pt .pen b{display:block;height:100%;width:calc(var(--en,0) * 1%);background:linear-gradient(#9fd8ff,#3a8ae0);transition:width .3s}
+#battle .pt.ready .ring{border-color:#fff1b0;box-shadow:0 0 0 2px #ffd24a,0 0 22px #ffd24a;animation:pulse .7s infinite alternate}
+#battle .pt.ready .pen b{background:linear-gradient(#fff6b0,#ffd24a)}
+#battle .pt.tapped .ring{box-shadow:0 0 0 3px #fff,0 0 26px #fff}
+#battle .bossbar{top:58px}
+@media (max-width:700px){#battle .btop{flex-direction:column;gap:6px}#battle .sname{max-width:92vw;font-size:12px;padding:4px 10px}#battle .btop .bctrl{justify-content:flex-start}#battle .btop .btn.small{padding:5px 8px;font-size:11px}#battle .tip{top:auto;bottom:118px}#battle .bossbar{top:96px}}
+
+/* ===== Title + home screens with painted key art and gold-framed panels (Hero Wars feel) ===== */
+#auth{background:#120d18 url(/art/keyart.jpg) center/cover no-repeat;position:relative}
+#auth::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,#0000 30%,#0009 100%)}
+#auth .auth-card{position:relative;background:linear-gradient(#fbf1dc,#ecd9b4);color:#3a2610;border:4px solid #b8843a;border-radius:18px;box-shadow:0 0 0 3px #4a3018,0 18px 50px #000c,inset 0 0 30px #b8843a40;padding:30px 26px 24px;margin-top:22vh}
+#auth .auth-card::after{content:'';position:absolute;right:18px;top:-6px;width:34px;height:60px;background:linear-gradient(#e0533a,#a8281a);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);box-shadow:0 2px 0 #000}
+#auth .logo{position:absolute;left:50%;top:-108px;transform:translateX(-50%);white-space:nowrap;font-size:clamp(34px,6vw,58px);background:linear-gradient(#fff6c8,#ffd24a 45%,#c47d10 55%,#ffe08a);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px #4a2a08;filter:drop-shadow(0 4px 0 #2a1604) drop-shadow(0 0 18px #ffb03a88)}
+#auth .tag{color:#6a4a20;font-weight:700;margin:0 0 14px}
+#auth .auth-card input{background:#fffaf0;border:2px solid #c9a46a;color:#3a2610}
+#auth .auth-card input::placeholder{color:#9a7a50}
+#auth .bonus{color:#5a3a14}
+#auth .btn{border:2px solid #4a3018;box-shadow:0 3px 0 #4a3018;font-weight:800}
+#auth .btn.gold{background:linear-gradient(#ffe27a,#e0a020);color:#3a2200}
+#auth .btn:not(.gold){background:linear-gradient(#7ab0ff,#2a6ad0);color:#fff;text-shadow:0 1px 0 #0006}
+#game{background:#120d18 url(/art/keyart.jpg) center top/cover fixed no-repeat}
+#game::before{content:'';position:fixed;inset:0;background:linear-gradient(#120d18cc,#120d18ee 40%,#120d18f5);pointer-events:none;z-index:0}
+#game>#view{position:relative;z-index:1}#game .tabs{z-index:20}
+#game .top{background:linear-gradient(#4a3018f2,#2a1a0cf2);border-bottom:3px solid #d9a54a;box-shadow:0 3px 0 #000a}
+#game .top .res span{background:#0006;border:1px solid #d9a54a80;border-radius:999px;padding:3px 10px}
+#game .tabs{background:linear-gradient(#3a2614f5,#1f1409f8);border-top:3px solid #d9a54a;box-shadow:0 -3px 0 #000a}
+#game .tabs button.on{color:#ffe27a;background:radial-gradient(ellipse at 50% 100%,#ffd24a33,#0000 70%)}
+#game .tabs button.on span{text-shadow:0 0 8px #ffd24a}
+@media (max-width:560px){#auth .auth-card{margin-top:18vh}#auth .logo{top:-86px}}

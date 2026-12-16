@@ -123,15 +123,15 @@
     const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgUse).setScale(bs).setDepth(-100);
     if (!LOW) S.tweens.add({ targets: bg, x: W / 2 + W * .025, scale: bs * 1.025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     bg.setScrollFactor(.55); // background moves less than the fighters when the camera pans: depth
-    bg.setTint(0xa9a6b4); // pushed back a little so the heroes stand out, like Hero Wars
+    bg.setTint(0xdedce6); // a touch darker than the heroes so they pop, but the arena stays bright and colourful
     { const gnd = S.add.graphics().setDepth(-58).setScrollFactor(.8);
-      gnd.fillGradientStyle(0x0b0812, 0x0b0812, 0x0b0812, 0x0b0812, 0, 0, .62, .62); gnd.fillRect(-W * .2, H * .66, W * 1.4, H * .5);
+      gnd.fillGradientStyle(0x0b0812, 0x0b0812, 0x0b0812, 0x0b0812, 0, 0, .22, .22); gnd.fillRect(-W * .2, H * .82, W * 1.4, H * .3);
       const lit = S.add.image(W * .5, H * .86, 'dot').setTint(0xfff1c8).setBlendMode('ADD').setDisplaySize(W * 1.1, H * .28).setAlpha(.16).setDepth(-57).setScrollFactor(.8); }
     // soft-focus copy of the background (shown behind supers): drawn tiny and stretched back up
     if (!S.textures.exists(bgUse + 'blur')) { const c = S.textures.createCanvas(bgUse + 'blur', 96, 96); c.getContext().drawImage(bgt, 0, 0, 96, 96); c.refresh(); }
     const bgBlur = S.add.image(bg.x, bg.y, bgUse + 'blur').setDisplaySize(bg.displayWidth, bg.displayHeight).setDepth(-99).setAlpha(0).setScrollFactor(.55);
     S.tweens.add({ targets: bgBlur, x: bg.x + W * .025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90).setScrollFactor(0);
+    S.add.image(0, 0, 'shade').setOrigin(0).setDisplaySize(W, H).setDepth(-90).setScrollFactor(0).setAlpha(.45);
     if (!LOW) {
       // light shafts through the trees (meadow) or moonbeams (ruins); a lava glow in the badlands
       if (k !== 1) for (let i = 0; i < 4; i++) {
@@ -170,8 +170,9 @@
     // ---------- formation ----------
     const FRONT = { tank: 0, warrior: 1, enemy: 1, titan: 0 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
     const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
-    const SLOTS = narrow ? [[37, 74], [29, 86], [22, 70], [14, 82], [7, 73]] : [[40, 83], [32, 91], [24.5, 79], [16, 89], [8.5, 82]];
-    const GROUND = narrow ? [70, 86] : [78, 92]; // y range of the ground band, in % of the stage
+    // Hero Wars style: the team stands as a loose group on the arena floor, two staggered rows, front fighters nearest the middle
+    const SLOTS = narrow ? [[41, 60], [32, 71], [28, 51], [20, 63], [17, 49]] : [[43, 65], [33, 80], [31, 56], [20, 72], [14, 58]];
+    const GROUND = narrow ? [50, 75] : [56, 81]; // y range of the floor where fighters stand, in % of the stage
     const place = side => {
       const list = st.units.filter(u => u.side === side).sort((a, b) => (isRanged(a) - isRanged(b)) || a.id.localeCompare(b.id));
       list.forEach((u, i) => { const s = SLOTS[i % SLOTS.length]; u._x = side === 'a' ? s[0] : 100 - s[0]; u._y = s[1]; });
@@ -183,8 +184,8 @@
     for (const u of st.units) {
       const tex = S.textures.exists('cut_' + u.key) ? 'cut_' + u.key : 'dot';
       const src = S.textures.get(tex).getSourceImage(), TW = src.width, TH = src.height;
-      const depthK = .86 + .14 * Math.max(0, Math.min(1, (u._y - GROUND[0]) / (GROUND[1] - GROUND[0])));
-      const bw = W * (narrow ? .34 : .185) * depthK * (A.SIZE[u.key] || 1) * (u.boss ? 1.4 : u.role === 'titan' ? 1.15 : 1), sc = bw / TW;
+      const depthK = .82 + .23 * Math.max(0, Math.min(1, (u._y - GROUND[0]) / (GROUND[1] - GROUND[0]))); // nearer = bigger
+      const bw = W * (narrow ? .26 : .17) * depthK * (A.SIZE[u.key] || 1) * (u.boss ? 1.4 : u.role === 'titan' ? 1.35 : 1), sc = bw / TW;
       const flip = u.side === 'e' && u.role !== 'enemy', dir = u.side === 'a' ? 1 : -1;
       const hx = u._x / 100 * W, hy = u._y / 100 * H;
       const c = S.add.container(hx, hy).setDepth(hy);
@@ -217,7 +218,7 @@
 
     // ---------- HUD (page elements, same as before) ----------
     $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
-      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="go">TAP!</span></button>`).join('');
+      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="pen"><b></b></span><span class="go">TAP!</span></button>`).join('');
     document.querySelectorAll('.pt').forEach(p => p.onclick = () => tap(p.dataset.id));
     function tap(id) {
       const u = U[id];
