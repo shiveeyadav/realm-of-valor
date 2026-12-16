@@ -22,14 +22,17 @@
   const friendsOf = (st, u) => alive(st, u.side);
   const weakest = list => list.reduce((a, b) => (b.hp / b.maxHp < a.hp / a.maxHp ? b : a));
 
-  function hit(st, src, tgt, mult) {
+  function hit(st, src, tgt, mult, basic) {
+    // like Hero Wars: basic attacks can be dodged, and tanks sometimes block half the damage
+    if (basic && st.r() < 0.06) { tgt.energy = Math.min(100, tgt.energy + 6); return { id: tgt.id, dmg: 0, dodge: true, crit: false, hp: tgt.hp, shield: tgt.shield, energy: tgt.energy, dead: false }; }
     const atk = src.atk * (1 + src.atkBuff);
     let dmg = Math.max(1, Math.round(atk * mult * (100 / (100 + tgt.armor)) * (0.9 + st.r() * 0.2)));
     const crit = st.r() < 0.12; if (crit) dmg = Math.round(dmg * 1.5);
+    const block = !crit && (tgt.role === 'tank' || tgt.tanky) && st.r() < 0.2; if (block) dmg = Math.max(1, Math.round(dmg * 0.5));
     const absorbed = Math.min(tgt.shield, dmg); tgt.shield -= absorbed;
     tgt.hp = Math.max(0, tgt.hp - (dmg - absorbed));
     tgt.energy = Math.min(100, tgt.energy + 12);
-    return { id: tgt.id, dmg, crit, hp: tgt.hp, shield: tgt.shield, energy: tgt.energy, dead: tgt.hp === 0 };
+    return { id: tgt.id, dmg, crit, block, hp: tgt.hp, shield: tgt.shield, energy: tgt.energy, dead: tgt.hp === 0 };
   }
 
   function checkEnd(st) {
@@ -78,7 +81,7 @@
     const tanks = f.filter(x => x.role === 'tank' || x.tanky);
     const pool = tanks.length && st.r() < 0.65 ? tanks : f;
     const tgt = pool[Math.floor(st.r() * pool.length)];
-    const h = hit(st, u, tgt, 1);
+    const h = hit(st, u, tgt, 1, true);
     u.energy = Math.min(100, u.energy + 34);
     checkEnd(st);
     return { t: 'atk', src: u.id, hits: [h], energy: u.energy };

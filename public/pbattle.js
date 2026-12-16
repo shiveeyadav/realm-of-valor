@@ -338,7 +338,7 @@
     function number(id, text, cls) {
       if (skip) return;
       const p = pos(id, 'head'), crit = cls === 'crit';
-      const C = { dmg: ['#fff4e8', '#b0180c'], crit: ['#ffe14a', '#8a2a00'], heal: ['#8aff8a', '#0a5a1a'], shield: ['#c8ecff', '#14466a'], buff: ['#ffc06a', '#6a3000'] }[cls] || ['#fff', '#000'];
+      const C = { dodge: ['#d8f6ff', '#1d4a6a'], block: ['#e2e8ff', '#2a3a78'], dmg: ['#fff4e8', '#b0180c'], crit: ['#ffe14a', '#8a2a00'], heal: ['#8aff8a', '#0a5a1a'], shield: ['#c8ecff', '#14466a'], buff: ['#ffc06a', '#6a3000'] }[cls] || ['#fff', '#000'];
       const t = S.add.text(0, 0, String(text).replace(/^CRIT\s*/i, ''), { fontFamily: 'Nunito, "Arial Black", Arial, sans-serif', fontStyle: '900', fontSize: Math.round((crit ? 60 : 42) * K) + 'px', color: C[0], stroke: C[1], strokeThickness: Math.round(9 * K) }).setOrigin(.5);
       const box = S.add.container(p.x + rnd(-18, 18) * K, p.y, [t]).setDepth(9550).setScale(.3).setAlpha(0);
       if (crit) box.add(S.add.text(0, -32 * K, 'CRITICAL', { fontFamily: 'Nunito, Arial, sans-serif', fontStyle: '900', fontSize: Math.round(16 * K) + 'px', color: '#fff', stroke: '#8a2a00', strokeThickness: Math.round(5 * K) }).setOrigin(.5));
@@ -525,6 +525,16 @@
     // ---------- getting hit / dying ----------
     async function hitFx(h, attacker, kind) {
       const f = F[h.id], p = pos(h.id), d = fdir(h.id);
+      if (h.dodge) { // a quick sidestep with an afterimage, and the swing whiffs past
+        number(h.id, 'DODGE', 'dodge'); SX().shoot && SX().shoot();
+        if (!skip) { trail(h.id, 160); seq(f.b, [[{ x: -d * f.bw * .35 }, 110, 'Quad.easeOut'], [{ x: 0 }, 260, 'Sine.easeInOut']]); burst(p.x + d * f.bw * .2, p.y, { tex: 'streak', n: 4, tint: 0xd8f6ff, sp: [300, 500], life: [100, 220], size: .7, extra: ALONG }); }
+        await hitstop(30); setBars(h.id); return;
+      }
+      if (h.block && !skip) { // shield flash: blue ring and sparks, the target barely moves
+        const sx = p.x + d * f.bw * .25; ring(sx, p.y, '#9fb8ff', 90, 300, .9); burst(sx, p.y, { tex: 'star', n: 10, tint: [0xbfd0ff, 0xffffff], sp: [160, 380], life: [150, 320], size: .6 });
+        const sh = S.add.image(sx, p.y, 'ring').setTint(0x9fb8ff).setBlendMode('ADD').setDepth(8700).setScale(.5 * K * FXS, .9 * K * FXS).setAlpha(.9);
+        tw(sh, { alpha: 0, scaleX: .7 * K * FXS }, 320).then(() => sh.destroy());
+      }
       const C = kind === 'ice' ? 0xbfeaff : kind === 'fire' ? 0xffa040 : kind === 'shadow' ? 0xc08aff : kind === 'bolt' ? 0xfff27a : h.crit ? 0xffd24a : 0xff9a6a;
       if (!skip) {
         burst(p.x, p.y, { n: h.crit ? 22 : 12, tint: [C, 0xffffff], sp: [120, h.crit ? 460 : 320], life: [200, 480], size: .32 });
@@ -535,7 +545,7 @@
         else if (kind === 'shadow') burst(p.x, p.y, { tex: 'smoke', n: 14, tint: 0x7a3aff, sp: [40, 160], life: [400, 800], size: .9, end: 1.4 });
         else slash(p.x, p.y, -d, h.crit ? '#ffd24a' : '#ffe6c0', h.crit ? 1.25 : 1);
       }
-      number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+      number(h.id, h.crit ? 'CRIT ' + h.dmg : (h.block ? 'BLOCK -' : '-') + h.dmg, h.crit ? 'crit' : h.block ? 'block' : 'dmg');
       if (attacker) { dealt[attacker.id] = (dealt[attacker.id] || 0) + h.dmg; if (attacker.side === 'a') combo(); }
       h.crit ? SX().crit() : SX().hit();
       // your hero's portrait shakes and flashes red when they take a hit
@@ -549,7 +559,7 @@
         flash(h.id, 0xffffff, h.crit ? 110 : 80);
         if (hasPose(h.id, 'hurt') && !f.walking && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);
         torsoTw(h.id, [[{ angle: -d * (h.crit ? 16 : 9) }, h.crit ? 100 : 75, 'Quad.easeOut'], [{ angle: 0 }, h.crit ? 320 : 225]]);
-        seq(f.b, [[{ x: -d * (h.crit ? 40 : 22) * K * FXS }, 90, 'Quad.easeOut'], [{ x: 0 }, 230]]);
+        seq(f.b, [[{ x: -d * (h.block ? 8 : h.crit ? 40 : 22) * K * FXS }, 90, 'Quad.easeOut'], [{ x: 0 }, 230]]);
         if ((h.crit || superNow) && !h.dead) launch(h.id, h.crit && superNow ? 1.4 : 1);
       }
       if (!skip) { // a flash of light that briefly lights up the area around the blow
@@ -585,10 +595,21 @@
       // (a camera barrel shader was tried: it uncovers the canvas edges, so a strong zoom kick is used instead)
       punch((amt - 1) * 40);
     }
+    function loot(id) { // Hero Wars style: coins pop out of a beaten enemy, bounce, then fly to the top of the screen
+      if (skip || LOW) return; const ft = pos(id, 'feet'), p = pos(id), n = U[id].boss ? 12 : 5;
+      for (let i = 0; i < n; i++) {
+        const c = S.add.image(p.x, p.y, i % 4 === 3 ? 'star' : 'dot').setTint(i % 4 === 3 ? 0x9ff0ff : 0xffcc33).setScale((i % 4 === 3 ? .55 : .42) * K * FXS).setDepth(9400);
+        const gx = p.x + rnd(-1, 1) * F[id].bw * .7, gy = ft.y + rnd(-6, 10) * K, up = rnd(60, 130) * K;
+        S.tweens.add({ targets: c, x: gx, duration: 520 / speed, ease: 'Linear' });
+        S.tweens.add({ targets: c, y: Math.min(p.y, gy) - up, duration: 230 / speed, ease: 'Quad.easeOut', onComplete: () =>
+          S.tweens.add({ targets: c, y: gy, duration: 290 / speed, ease: 'Bounce.easeOut', onComplete: () =>
+            S.time.delayedCall((250 + i * 60) / speed, () => S.tweens.add({ targets: c, x: W * .9, y: H * .04, scale: .15 * K, duration: 520 / speed, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); if (i === 0) SX().coin && SX().coin(1); } })) }) });
+      }
+    }
     function die(id) {
       const f = F[id]; f.dead = true; if (f.idle) f.idle.pause(); f.glow.pause(); f.halo.setAlpha(0);
       if (hasPose(id, 'hurt')) setPose(id, 'hurt');
-      SX().death(); drawBars(id);
+      SX().death(); drawBars(id); if (U[id].side === 'e') loot(id);
       if (skip) { f.b.setAngle(-f.dir * 80).setAlpha(0); f.shadow.setAlpha(0); return; }
       const p = pos(id), ft = pos(id, 'feet');
       dust(ft.x, ft.y, 12); ring(p.x, p.y, '#d8c8a0', 130, 700);

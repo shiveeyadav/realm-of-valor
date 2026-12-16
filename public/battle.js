@@ -130,7 +130,7 @@ async function playBattleDom(start) {
       else { FX.hit(p.x, p.y, col, h.crit); if (!kind) FX.slash(p.x, p.y, -fdir(h.id), h.crit ? '#ffd24a' : '#ffe6c0', h.crit ? 80 : 60); }
     }
     if (!skip) { const sl = spawn('slashfx' + (h.crit ? ' crit' : ''), p.x, p.y); sl.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg'); kill(sl, anim(sl, [{ transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1)', opacity: 1, offset: .4 }, { transform: 'translate(-50%,-50%) rotate(var(--r)) scaleX(1.15)', opacity: 0 }], 300)); }
-    number(h.id, h.crit ? 'CRIT ' + h.dmg : '-' + h.dmg, h.crit ? 'crit' : 'dmg');
+    number(h.id, h.dodge ? 'DODGE' : h.crit ? 'CRIT ' + h.dmg : (h.block ? 'BLOCK -' : '-') + h.dmg, h.crit ? 'crit' : 'dmg');
     const sx = (window.Sfx && !skip ? Sfx : {hit(){},crit(){},super(){},heal(){},death(){},win(){},lose(){},shoot(){}}); h.crit ? sx.crit() : sx.hit();
     sp.classList.remove('flash'); void sp.offsetWidth; sp.classList.add('flash');
     if (hasPose(h.id, 'hurt') && !el(h.id).classList.contains('walking') && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);
