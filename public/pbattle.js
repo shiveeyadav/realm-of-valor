@@ -109,7 +109,7 @@
     $('#stageName').textContent = start.stage.tower ? start.stage.chapterName : start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
     // ---------- tween helpers (respect the speed button and Skip) ----------
-    const sleep = ms => wait(ms);
+    const sleep = ms => skip ? Promise.resolve() : wait(ms); // Skip: no timers, the rest of the fight resolves at once
     const tw = (targets, props, ms, ease = 'Sine.easeOut', extra = {}) => {
       if (skip) { if (!extra.yoyo) [].concat(targets).forEach(t => { for (const p in props) if (typeof props[p] === 'number') t[p] = props[p]; }); return Promise.resolve(); }
       return new Promise(r => S.tweens.add({ targets, ...props, duration: Math.max(1, ms / speed), ease, ...extra, onComplete: r, onStop: r }));
@@ -632,6 +632,7 @@
 
     // ---------- projectiles ----------
     async function shoot(fromId, toId, type, color, o = {}) {
+      if (skip) return; // Skip: no flying projectiles
       if (skip) return;
       const a = pos(fromId), b = pos(toId), C = col(color), z = (o.size || 1) * K;
       const arc = (type === 'arrow' ? -40 : type === 'fireball' ? -80 : -18) * K;
@@ -927,6 +928,7 @@
     const waitIdle = async id => { const f = F[id]; f.shufTok = null; if (f.move && f.move.isPlaying()) { f.move.stop(); } if (f.walking) gait(id, false); f.c.setPosition(f.c.x, f.hy); };
 
     // ---------- main loop ----------
+    let skipN = 0;
     while (!st.over) {
       const ready = st.units.filter(u => u.side === 'a' && u.hp > 0 && u.energy >= 100 && (auto || skip || taps.has(u.id)));
       for (const u of ready) {
@@ -938,7 +940,7 @@
       if (st.over) break;
       const ev = E.step(st, false);
       if (ev) { await waitIdle(ev.src); if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src); }
-      await sleep(60);
+      if (skip) { if (++skipN % 30 === 0) await wait(0); } else await sleep(60);
     }
     shuffle.remove();
 
@@ -967,7 +969,7 @@
         return `<div class="sbr${u === mvp ? ' mvp' : ''}${u.hp <= 0 ? ' ko' : ''}"><img src="${A.face(u.key)}" alt=""><span class="nm">${u.name.split(' ')[0]}${u === mvp ? ' <i>MVP</i>' : ''}</span>
           <span class="bars"><i class="d" style="--w:${100 * d / top}%"></i>${hl ? `<i class="h" style="--w:${100 * hl / top}%"></i>` : ''}</span><span class="v">${d.toLocaleString()}${hl ? `<em>+${hl.toLocaleString()}</em>` : ''}</span></div>`; }).join(''));
       await anim(sb, [{ opacity: 0, transform: 'translate(-50%,-46%) scale(.95)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], 260, { fill: 'forwards' });
-      await new Promise(r => { const tt = setTimeout(r, 2600); sb.onclick = () => { clearTimeout(tt); r(); }; });
+      await new Promise(r => { const tt = setTimeout(r, skip ? 1200 : 2600); sb.onclick = () => { clearTimeout(tt); r(); }; });
       sb.remove(); document.getElementById('combo')?.remove();
     }
     $('#battle').classList.add('hidden');

@@ -16,7 +16,7 @@ async def run(vp, tag, mobile):
             await pg.click(f'nav [data-tab={t}]'); await pg.wait_for_timeout(500); await pg.screenshot(path=f'/tmp/ui_{tag}_tab_{t}.png')
         await pg.click('nav [data-tab=arena]'); await pg.wait_for_timeout(800)
         await pg.click('[data-opp] >> nth=0'); await pg.wait_for_timeout(2500); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_fight.png')
-        await pg.click('#skipBtn'); await pg.wait_for_timeout(3000); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_result.png'); await pg.click('#mOk'); await pg.wait_for_timeout(600)
+        await pg.click('#skipBtn'); await pg.wait_for_selector('#modal:not(.hidden)', timeout=15000); await pg.wait_for_timeout(300); print(tag,'modal:',(await pg.inner_text('#modalCard'))[:200].replace(chr(10),' ')); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_result.png'); await pg.click('#mOk'); await pg.wait_for_timeout(600)
         await pg.click('nav [data-tab=campaign]'); await pg.wait_for_timeout(400)
         await pg.click('#solo'); await pg.wait_for_timeout(300)
         await pg.click('#fight'); await pg.wait_for_timeout(1500)
