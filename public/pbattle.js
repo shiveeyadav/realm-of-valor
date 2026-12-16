@@ -123,6 +123,10 @@
     const bg = S.add.image(W / 2, H * .5 + (bgt.height * bs - H) * .12, bgUse).setScale(bs).setDepth(-100);
     if (!LOW) S.tweens.add({ targets: bg, x: W / 2 + W * .025, scale: bs * 1.025, duration: 22000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     bg.setScrollFactor(.55); // background moves less than the fighters when the camera pans: depth
+    bg.setTint(0xa9a6b4); // pushed back a little so the heroes stand out, like Hero Wars
+    { const gnd = S.add.graphics().setDepth(-58).setScrollFactor(.8);
+      gnd.fillGradientStyle(0x0b0812, 0x0b0812, 0x0b0812, 0x0b0812, 0, 0, .62, .62); gnd.fillRect(-W * .2, H * .66, W * 1.4, H * .5);
+      const lit = S.add.image(W * .5, H * .86, 'dot').setTint(0xfff1c8).setBlendMode('ADD').setDisplaySize(W * 1.1, H * .28).setAlpha(.16).setDepth(-57).setScrollFactor(.8); }
     // soft-focus copy of the background (shown behind supers): drawn tiny and stretched back up
     if (!S.textures.exists(bgUse + 'blur')) { const c = S.textures.createCanvas(bgUse + 'blur', 96, 96); c.getContext().drawImage(bgt, 0, 0, 96, 96); c.refresh(); }
     const bgBlur = S.add.image(bg.x, bg.y, bgUse + 'blur').setDisplaySize(bg.displayWidth, bg.displayHeight).setDepth(-99).setAlpha(0).setScrollFactor(.55);
@@ -166,7 +170,8 @@
     // ---------- formation ----------
     const FRONT = { tank: 0, warrior: 1, enemy: 1, titan: 0 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
     const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
-    const SLOTS = [[38, 75], [33, 94], [25, 65], [19, 85], [9, 74]];
+    const SLOTS = narrow ? [[37, 74], [29, 86], [22, 70], [14, 82], [7, 73]] : [[40, 83], [32, 91], [24.5, 79], [16, 89], [8.5, 82]];
+    const GROUND = narrow ? [70, 86] : [78, 92]; // y range of the ground band, in % of the stage
     const place = side => {
       const list = st.units.filter(u => u.side === side).sort((a, b) => (isRanged(a) - isRanged(b)) || a.id.localeCompare(b.id));
       list.forEach((u, i) => { const s = SLOTS[i % SLOTS.length]; u._x = side === 'a' ? s[0] : 100 - s[0]; u._y = s[1]; });
@@ -178,11 +183,12 @@
     for (const u of st.units) {
       const tex = S.textures.exists('cut_' + u.key) ? 'cut_' + u.key : 'dot';
       const src = S.textures.get(tex).getSourceImage(), TW = src.width, TH = src.height;
-      const bw = W * (narrow ? .22 : .14) * (A.SIZE[u.key] || 1) * (u.boss ? 1.45 : u.role === 'titan' ? 1.18 : 1), sc = bw / TW;
+      const depthK = .86 + .14 * Math.max(0, Math.min(1, (u._y - GROUND[0]) / (GROUND[1] - GROUND[0])));
+      const bw = W * (narrow ? .34 : .185) * depthK * (A.SIZE[u.key] || 1) * (u.boss ? 1.4 : u.role === 'titan' ? 1.15 : 1), sc = bw / TW;
       const flip = u.side === 'e' && u.role !== 'enemy', dir = u.side === 'a' ? 1 : -1;
       const hx = u._x / 100 * W, hy = u._y / 100 * H;
       const c = S.add.container(hx, hy).setDepth(hy);
-      const shadow = S.add.ellipse(0, 0, bw * .62, bw * .13, 0x000000, .38);
+      const shadow = S.add.ellipse(0, 0, bw * .62, bw * .13, 0x000000, .55);
       const b = S.add.container(0, 0);
       const legs = S.add.image(0, 0, tex).setOrigin(.5, 1).setScale(sc).setFlipX(flip).setCrop(0, TH * .54, TW, TH * .46);
       const torso = S.add.image(0, -bw * .43, tex).setOrigin(.5, .57).setScale(sc).setFlipX(flip).setCrop(0, 0, TW, TH * .6);
@@ -328,7 +334,7 @@
       if (skip) return;
       const p = pos(id, 'head'), crit = cls === 'crit';
       const C = { dmg: ['#fff4e8', '#b0180c'], crit: ['#ffe14a', '#8a2a00'], heal: ['#8aff8a', '#0a5a1a'], shield: ['#c8ecff', '#14466a'], buff: ['#ffc06a', '#6a3000'] }[cls] || ['#fff', '#000'];
-      const t = S.add.text(0, 0, String(text).replace(/^CRIT\s*/i, ''), { fontFamily: 'Nunito, "Arial Black", Arial, sans-serif', fontStyle: '900', fontSize: Math.round((crit ? 46 : 32) * K) + 'px', color: C[0], stroke: C[1], strokeThickness: Math.round(7 * K) }).setOrigin(.5);
+      const t = S.add.text(0, 0, String(text).replace(/^CRIT\s*/i, ''), { fontFamily: 'Nunito, "Arial Black", Arial, sans-serif', fontStyle: '900', fontSize: Math.round((crit ? 60 : 42) * K) + 'px', color: C[0], stroke: C[1], strokeThickness: Math.round(9 * K) }).setOrigin(.5);
       const box = S.add.container(p.x + rnd(-18, 18) * K, p.y, [t]).setDepth(9550).setScale(.3).setAlpha(0);
       if (crit) box.add(S.add.text(0, -32 * K, 'CRITICAL', { fontFamily: 'Nunito, Arial, sans-serif', fontStyle: '900', fontSize: Math.round(16 * K) + 'px', color: '#fff', stroke: '#8a2a00', strokeThickness: Math.round(5 * K) }).setOrigin(.5));
       seq(box, [[{ scale: crit ? 1.35 : 1.15, alpha: 1, y: p.y - 30 * K }, 160, 'Back.easeOut'], [{ scale: 1, y: p.y - 55 * K }, 380, 'Sine.easeOut'], [{ y: p.y - 100 * K, alpha: 0 }, 420, 'Sine.easeIn']]).then(() => box.destroy());
