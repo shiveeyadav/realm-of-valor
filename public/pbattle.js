@@ -290,13 +290,15 @@
     S.time.addEvent({ delay: 450, loop: true, callback: () => st.units.forEach(u => { const f = F[u.id]; if (u.hp > 0 && u.hp / u.maxHp < .25) f.bars.setAlpha(f.bars.alpha < 1 ? 1 : .45); else f.bars.setAlpha(1); }) });
 
     // ---------- particles ----------
+    let superNow = false;
+    const FXS = narrow ? 1.25 : 1.4; // effects scale with the bigger fighters
     function burst(x, y, o = {}) {
       if (skip) return null;
       const life = o.life || [300, 650], n = LOW ? Math.ceil((o.n || 12) / 3) : lite ? Math.ceil((o.n || 12) / 2) : (o.n || 12);
       const e = S.add.particles(0, 0, o.tex || 'dot', {
-        speed: { min: (o.sp ? o.sp[0] : 80) * K, max: (o.sp ? o.sp[1] : 260) * K },
+        speed: { min: (o.sp ? o.sp[0] : 80) * K * FXS, max: (o.sp ? o.sp[1] : 260) * K * FXS },
         angle: { min: o.ang ? o.ang[0] : 0, max: o.ang ? o.ang[1] : 360 },
-        lifespan: { min: life[0], max: life[1] }, scale: { start: (o.size || .45) * K, end: (o.end != null ? o.end : 0) * K },
+        lifespan: { min: life[0], max: life[1] }, scale: { start: (o.size || .45) * K * FXS, end: (o.end != null ? o.end : 0) * K * FXS },
         alpha: { start: o.alpha || 1, end: 0 }, tint: o.tint != null ? o.tint : 0xffffff, gravityY: (o.grav || 0) * K,
         rotate: o.rot ? { min: 0, max: 360 } : 0, blendMode: o.blend || 'ADD', emitting: false,
         ...(o.extra || {}),
@@ -308,12 +310,15 @@
     function ring(x, y, color, size = 120, ms = 500, flat = 1, tex = 'ring') {
       if (skip) return Promise.resolve();
       const r = S.add.image(x, y, tex).setTint(col(color)).setBlendMode('ADD').setDepth(8400).setScale(.1 * K, .1 * K * flat);
-      return tw(r, { scaleX: size * K / 128 * 1.6, scaleY: size * K / 128 * 1.6 * flat, alpha: 0 }, ms, 'Cubic.easeOut').then(() => r.destroy());
+      return tw(r, { scaleX: size * FXS * K / 128 * 1.6, scaleY: size * FXS * K / 128 * 1.6 * flat, alpha: 0 }, ms, 'Cubic.easeOut').then(() => r.destroy());
     }
     function slash(x, y, d, color = '#ffe6c0', size = 1, rot = 0) {
       if (skip) return;
       const s = S.add.image(x, y, 'slash').setTint(col(color)).setBlendMode('ADD').setDepth(8600).setFlipX(d < 0).setAngle(rot + rnd(-25, 25)).setScale(.25 * K * size).setAlpha(1);
-      tw(s, { scale: .75 * K * size, alpha: 0 }, 300, 'Cubic.easeOut').then(() => s.destroy());
+      tw(s, { scale: .75 * K * size * FXS, alpha: 0 }, 300, 'Cubic.easeOut').then(() => s.destroy());
+      // a second, thinner cross-cut and a bright core make melee hits read clearly, like Hero Wars
+      const s2 = S.add.image(x, y, 'slash').setTint(0xffffff).setBlendMode('ADD').setDepth(8601).setFlipX(d > 0).setAngle(rot + 70 + rnd(-15, 15)).setScale(.2 * K * size * FXS, .12 * K * size * FXS);
+      tw(s2, { scaleX: .7 * K * size * FXS, alpha: 0 }, 260, 'Cubic.easeOut').then(() => s2.destroy());
     }
     function crack(x, y, len = 70) {
       if (skip) return; const g = S.add.graphics().setDepth(c0(y) - 1);
@@ -429,6 +434,7 @@
       const tx = t.c.x - f.dir * t.bw * .55, ty = t.c.y + 1;
       f.lift = 5; f.busy = true;
       const dist = Math.hypot(tx - f.c.x, ty - f.c.y) / K, ms = Math.max(280, Math.min(700, dist * 1.4));
+      if (!skip && !LOW) trail(id, ms);
       await walkTo(id, tx, ty, ms, { run: true, ease: 'Sine.easeIn' });
       return async () => { await walkTo(id, f.hx, f.hy, ms * 1.15, { ease: 'Sine.easeInOut' }); f.lift = 0; f.c.setDepth(f.hy); f.busy = false; };
     }
@@ -482,6 +488,31 @@
       torsoTw(id, [[{ angle: -fdir(id) * 8 }, 230], [{ angle: 0 }, 150]]);
       await seq(f.b, [[{ y: -9 * K, scaleY: 1.03 }, 230], [{ y: 0, scaleY: 1 }, 150]]);
     }
+    function trail(id, ms) { // speed afterimages in the hero's colour while dashing in
+      const f = F[id], n = Math.max(3, Math.round(ms / 70));
+      for (let i = 0; i < n; i++) S.time.delayedCall(i * ms / n / speed, () => {
+        const key = f.posed && S.textures.exists('pose_' + U[id].key + '_' + f.posed) ? null : 'cut_' + U[id].key; if (!key || !S.textures.exists(key)) return;
+        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip).setTintFill(col(U[id].color)).setAlpha(.35).setBlendMode('ADD').setDepth(f.c.depth - 1);
+        tw(g, { alpha: 0, x: g.x - f.dir * f.bw * .12 }, 260).then(() => g.destroy());
+      });
+    }
+    // big hits launch the target: up, spinning, back down with a bounce and a cloud of dust
+    async function launch(id, power = 1) {
+      const f = F[id]; if (skip || LOW || !f || f.launching) return; f.launching = true;
+      const d = fdir(id), x0 = f.c.x, y0 = f.c.y, up = f.bw * .42 * power, back = -d * f.bw * .3 * power;
+      const spin = S.tweens.add({ targets: f.b, angle: -d * 360 * (power > 1.2 ? 1 : 0) - d * 25, duration: 520 / speed, ease: 'Cubic.easeOut' });
+      await tw(f.c, { x: x0 + back * .6, y: y0 - up }, 230, 'Cubic.easeOut');
+      await tw(f.c, { x: x0 + back, y: y0 }, 260, 'Quad.easeIn');
+      spin.stop(); f.b.angle = 0; dust(f.c.x, f.c.y, 10); shake(6, 200); crack(f.c.x, f.c.y + 2, f.bw * .5 / K);
+      await tw(f.c, { y: y0 - up * .18 }, 110, 'Quad.easeOut'); await tw(f.c, { y: y0 }, 120, 'Quad.easeIn');
+      if (U[id].hp > 0) await tw(f.c, { x: x0 }, 380, 'Sine.easeInOut'); f.launching = false;
+    }
+    function speedLines(color, ms = 700) { // anime-style speed lines rushing to the middle during supers
+      if (skip || LOW) return; const g = S.add.graphics().setDepth(9300).setScrollFactor(0).setBlendMode('ADD'), n = 46, cx = W / 2, cy = H * .5;
+      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r1 = Math.max(W, H) * (.38 + Math.random() * .2), r2 = Math.max(W, H) * .9, w = (1 + Math.random() * 3) * K;
+        g.lineStyle(w, i % 3 ? 0xffffff : col(color), .5 + Math.random() * .4); g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.strokePath(); }
+      g.setAlpha(0); tw(g, { alpha: 1 }, 120).then(() => tw(g, { alpha: 0, scale: 1.08 }, ms, 'Quad.easeIn')).then(() => g.destroy());
+    }
     function ghosts(id, ms) {
       if (skip) return; const f = F[id];
       for (let i = 0; i < 5; i++) S.time.delayedCall(i * ms / 5 / speed, () => {
@@ -518,7 +549,8 @@
         flash(h.id, 0xffffff, h.crit ? 110 : 80);
         if (hasPose(h.id, 'hurt') && !f.walking && !h.dead) posed(h.id, [['hurt', h.crit ? 380 : 260]]);
         torsoTw(h.id, [[{ angle: -d * (h.crit ? 16 : 9) }, h.crit ? 100 : 75, 'Quad.easeOut'], [{ angle: 0 }, h.crit ? 320 : 225]]);
-        seq(f.b, [[{ x: -d * (h.crit ? 26 : 13) * K }, 90, 'Quad.easeOut'], [{ x: 0 }, 210]]);
+        seq(f.b, [[{ x: -d * (h.crit ? 40 : 22) * K * FXS }, 90, 'Quad.easeOut'], [{ x: 0 }, 230]]);
+        if ((h.crit || superNow) && !h.dead) launch(h.id, h.crit && superNow ? 1.4 : 1);
       }
       if (!skip) { // a flash of light that briefly lights up the area around the blow
         const l = S.add.image(p.x, p.y, 'dot').setTint(C).setBlendMode('ADD').setDepth(8300).setScale(f.bw * (h.crit ? 3.2 : 2.2) / 64).setAlpha(h.crit ? .5 : .32);
@@ -695,7 +727,11 @@
       // your own supers play in slow motion for a moment, like Hero Wars
       const sp = speed; if (u.side === 'a' && !skip) speed = sp * .6;
       F[u.id].busy = true;
-      try { await skillBody(ev, u, kind); } finally { speed = sp; unglow(u.id); F[u.id].busy = false; }
+      speedLines(u.color, 650); superNow = u.side === 'a' || !!u.boss;
+      try { await skillBody(ev, u, kind); } finally { superNow = false; speed = sp; unglow(u.id); F[u.id].busy = false; }
+      if (!skip && (ev.hits || []).length) { // one big shockwave across the field when a super lands
+        const t0 = pos(ev.hits[0].id, 'feet'); ring(t0.x, t0.y, u.color, W / K / 2.2, 620, .32); screenFlash(u.color, 300, .28); shake(12, 380); punch(1.4);
+      }
     }
     async function skillBody(ev, u, kind) {
       const hits = ev.hits || [];
