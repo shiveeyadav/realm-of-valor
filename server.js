@@ -669,9 +669,16 @@ app.post('/api/adventure/start', auth, (req, res) => {
     return res.status(400).json({ error: `Your heroes are resting. Energy back in about ${mins} min, or refill now for ${REFILL_GEMS} gems.`, code: 'no_energy' });
   }
   p.energy -= ENERGY_COST; if (p.energy < ENERGY_MAX && p.energy + ENERGY_COST >= ENERGY_MAX) p.energyAt = now();
-  const s = stageInfo(p.stage), h = p.heroes[key], b = HEROES[key], st = heroStats(key, h.level, h.stars, h), sk = advSkillMul(h);
-  const hero = { key, name: b.name, role: b.role, color: b.color, level: h.level, hp: Math.round(st.hp * ADV.hp), atk: Math.round(st.atk * ADV.atk), armor: st.armor, speed: st.speed,
-    skill: { name: b.skill.name, type: b.skill.type, power: Math.round(b.skill.power * sk * 100) / 100 } };
+  const s = stageInfo(p.stage);
+  // Like Hero Wars: you start the story alone with your hero, and more heroes join as you go (up to 5)
+  const size = Math.min(5, [1, 2, 3, 3, 4][p.stage] || 5);
+  const others = [...p.team.filter(k => k !== key && p.heroes[k] && !TITANS[k]), ...Object.keys(p.heroes).filter(k => k !== key && !p.team.includes(k) && !TITANS[k])
+    .sort((x, y) => power(heroStats(y, p.heroes[y].level, p.heroes[y].stars, p.heroes[y])) - power(heroStats(x, p.heroes[x].level, p.heroes[x].stars, p.heroes[x])))];
+  const keysIn = [key, ...others].slice(0, size), solo = keysIn.length === 1;
+  const mkHero = k => { const h = p.heroes[k], b = HEROES[k], st = heroStats(k, h.level, h.stars, h), sk = advSkillMul(h), m = solo ? ADV : { hp: 1.6 + 1.6 / keysIn.length, atk: 1.2 + 1.4 / keysIn.length };
+    return { key: k, name: b.name, role: b.role, color: b.color, level: h.level, hp: Math.round(st.hp * m.hp), atk: Math.round(st.atk * m.atk), armor: st.armor, speed: st.speed,
+      skill: { name: b.skill.name, type: b.skill.type, power: Math.round(b.skill.power * sk * 100) / 100 } }; };
+  const heroes = keysIn.map(mkHero), hero = heroes[0];
   // three waves of the stage's enemies, a little stronger each wave; the boss (if any) comes last, alone
   const plain = s.enemies.filter(k => !String(k).includes('@boss')), boss = s.enemies.find(k => String(k).includes('@boss'));
   const mk = (k, mul, isBoss) => { const key2 = String(k).split('@')[0], e = ENEMIES[key2], es = enemyStats(key2, s.level);
@@ -683,7 +690,7 @@ app.post('/api/adventure/start', auth, (req, res) => {
   for (const [k, v] of advPending) if (now() - v.at > 3.6e6) advPending.delete(k);
   advPending.set(id, { user: p.name.toLowerCase(), stageIndex: p.stage, total, at: now(), hero: key });
   save();
-  res.json({ advId: id, hero, waves, stage: s, state: publicState(p) });
+  res.json({ advId: id, hero, heroes, waves, stage: s, state: publicState(p) });
 });
 app.post('/api/adventure/finish', auth, (req, res) => {
   const p = req.player, a = advPending.get(String(req.body.advId || ''));
