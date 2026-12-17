@@ -18,12 +18,12 @@ async def run(vp, tag, mobile):
         await pg.click('[data-opp] >> nth=0'); await pg.wait_for_timeout(2500); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_fight.png')
         await pg.click('#skipBtn'); await pg.wait_for_selector('#modal:not(.hidden)', timeout=15000); await pg.wait_for_timeout(300); print(tag,'modal:',(await pg.inner_text('#modalCard'))[:200].replace(chr(10),' ')); await pg.screenshot(path=f'/tmp/ui_{tag}_arena_result.png'); await pg.click('#mOk'); await pg.wait_for_timeout(600)
         await pg.click('nav [data-tab=campaign]'); await pg.wait_for_timeout(400)
-        await pg.click('#solo'); await pg.wait_for_timeout(300)
-        await pg.click('#fight'); await pg.wait_for_timeout(1500)
-        for i in range(3): await pg.click('#fwdBtn'); await pg.wait_for_timeout(150)
-        await pg.screenshot(path=f'/tmp/ui_{tag}_3solo.png')
-        await pg.wait_for_timeout(2500); await pg.click('#superBtn'); await pg.wait_for_timeout(600); await pg.screenshot(path=f'/tmp/ui_{tag}_4super.png')
-        await pg.click('#skipBtn'); await pg.wait_for_timeout(2500); await pg.screenshot(path=f'/tmp/ui_{tag}_5result.png')
+        await pg.click('#solo'); await pg.wait_for_timeout(300); await pg.click('.hpick [data-k] >> nth=0'); await pg.click('#mOk')
+        await pg.click('#fight'); await pg.wait_for_timeout(2500)  # adventure: one hero runs the stage
+        await pg.click('#advR'); await pg.wait_for_timeout(200); await pg.click('#advAtk'); await pg.click('#advDash'); await pg.wait_for_timeout(1500)
+        await pg.screenshot(path=f'/tmp/ui_{tag}_3solo.png'); await pg.click('#advAuto')
+        await pg.wait_for_function("document.querySelector('#adv').classList.contains('hidden')", timeout=90000); await pg.wait_for_timeout(600)
+        await pg.screenshot(path=f'/tmp/ui_{tag}_5result.png')
         print(tag, 'errors:', errs[:8]); await b.close()
 async def main():
     await run({'width':1280,'height':800},'desk',False)

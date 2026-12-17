@@ -97,8 +97,8 @@ function campaign() {
       <div class="vs"><span>Your power <b>${fmt(S.teamPower)}</b></span><span>Enemy power <b>${fmt(n.enemyPower)}</b></span></div>
       <p class="meta" style="color:var(--dim);margin:0 0 12px">Win: 🪙 ${n.rewards.gold} · 💎 ${n.rewards.gems}. Lose: you still get 🪙 ${Math.round(n.rewards.gold * 0.35)}.${ok ? '' : ' <span style="color:var(--red)">This fight looks hard — level up your heroes first.</span>'}</p>
       <button class="btn gold" id="fight" ${canFight ? '' : 'disabled'}>${canFight ? `Fight · ⚡${S.energyCost}` : 'Heroes resting — refill or wait'}</button>
-      <button class="btn small" id="solo">${soloMode ? 'Mode: Solo hero' : 'Mode: Full team'}</button>
-      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Tip: in battle, tap a glowing hero to fire their <b>super attack</b>.</p>
+      <button class="btn small advpick" id="solo">${advHero() ? `<img src="${RovArt.face(advHero().key)}" alt=""> ${advHero().name.split(' ')[0]} · Change` : 'Choose hero'}</button>
+      <p style="color:var(--dim);font-size:13px;margin:10px 0 0">Your hero runs through the stage and fights the enemies on the way. ◀ ▶ move · ⚔ attack · ✦ super when the bar is full · ⤴ dash. Keyboard: A/D, Space, K, Shift.</p>
     </div>
     <div class="card idle">
       <div><b>Camp rewards</b><br><small style="color:var(--dim)">${fmt(S.idleRates.goldPerHour)} gold/hour while you are away (up to ${S.idle.cap} h)</small></div>
@@ -111,7 +111,7 @@ function campaign() {
   $('#fight').onclick = fight;
   // animated layer over the chapter map (clouds, weather, birds, the hero walking the trail)
   if (window.RovMap && window.Phaser) { const m = document.querySelector('.map'); loadPoses().then(() => { if (m.isConnected) { RovMap.mount(m, { chapter: n.chapter, stage: n.stage, hero: S.team && S.team[0], pts: MAP_PTS }); m.classList.add('live'); } }); }
-  $('#solo').onclick = () => { soloMode = !soloMode; localStorage.setItem('rov_solo', soloMode ? '1' : '0'); campaign(); };
+  $('#solo').onclick = () => pickHero(campaign);
   $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); chest('Camp rewards', 'Your heroes gathered this while you were away', j.collected, render); } catch (e) { toast(e.message); } };
   $('#daily').onclick = async () => { try { const j = await api('daily', {}); chest('Daily gift!', '', j.gift, render); } catch (e) { toast(e.message); } };
@@ -140,12 +140,24 @@ document.addEventListener('click', e => { const b = e.target.closest('.map [data
 
 setInterval(() => { if (S && tab === 'campaign' && $('#battle').classList.contains('hidden') && $('#modal').classList.contains('hidden')) api('me').then(() => campaign()).catch(() => {}); }, 30000);
 
+// Campaign = Adventure: you choose ONE hero and play the stage with that hero (like Hero Wars' hero mode).
+function advHero() { const k = localStorage.getItem('rov_advhero'); return (S.heroes || []).find(h => h.key === k && h.role !== 'titan') || (S.heroes || []).filter(h => h.role !== 'titan').sort((a, b) => b.power - a.power)[0]; }
+function pickHero(after) {
+  const cur = advHero(), list = (S.heroes || []).filter(h => h.role !== 'titan').sort((a, b) => b.power - a.power);
+  $('#modalCard').innerHTML = `<h3>Choose your hero</h3><p style="color:var(--dim);margin:0">One hero goes into the adventure. Pick the one you want to play.</p>
+    <div class="hpick">${list.map(h => `<button data-k="${h.key}" class="${cur && cur.key === h.key ? 'on' : ''}"><img src="${RovArt.face(h.key)}" alt=""><b>${h.name.split(' ')[0]}</b><small>${h.role} · Lv ${h.level} · ⚔ ${fmt(h.power)}</small></button>`).join('')}</div>
+    <button class="btn" id="mOk">Done</button>`;
+  $('#modal').classList.remove('hidden');
+  document.querySelectorAll('.hpick [data-k]').forEach(b => b.onclick = () => { localStorage.setItem('rov_advhero', b.dataset.k); document.querySelectorAll('.hpick button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); after && after(); };
+}
 async function fight() {
   $('#fight').disabled = true;
   try {
-    const start = await api('battle/start', { solo: soloMode });
-    const casts = await playBattle(start);
-    const j = await api('battle/finish', { battleId: start.battleId, casts });
+    const h = advHero(); if (!h) throw new Error('You need a hero first.');
+    const start = await api('adventure/start', { hero: h.key });
+    const r = await RovAdventure.play(start);
+    const j = await api('adventure/finish', { advId: start.advId, win: r.win, kills: r.kills });
     showResult(j);
   } catch (e) { toast(e.message); }
   render();

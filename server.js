@@ -653,6 +653,55 @@ app.post('/api/battle/finish', auth, (req, res) => {
   res.json({ win: result.win, rewards, stage: s, state: publicState(p) });
 });
 
+// ---------- Adventure: the campaign played like Hero Wars' hero mode ----------
+// You pick ONE hero and run through the stage in real time: enemies come at you in waves, you fight
+// them as you go, and a boss waits at the end of boss stages. The fight runs in the browser; the
+// server sets the stats and checks that the result is possible (time, kills) before paying rewards.
+const { skillMul: advSkillMul } = require('./game/progress');
+const ADV = { hp: 3.2, atk: 2.6 }; // a lone hero is a champion: tougher and harder-hitting than in a team fight
+const advPending = new Map();
+app.post('/api/adventure/start', auth, (req, res) => {
+  const p = req.player; syncEnergy(p);
+  const key = String(req.body.hero || p.team[0] || '');
+  if (!p.heroes[key] || TITANS[key]) return res.status(400).json({ error: 'Pick one of your heroes.' });
+  if (p.energy < ENERGY_COST) {
+    const mins = Math.ceil(((ENERGY_COST - p.energy) * ENERGY_REGEN_MS - (now() - p.energyAt)) / 60000);
+    return res.status(400).json({ error: `Your heroes are resting. Energy back in about ${mins} min, or refill now for ${REFILL_GEMS} gems.`, code: 'no_energy' });
+  }
+  p.energy -= ENERGY_COST; if (p.energy < ENERGY_MAX && p.energy + ENERGY_COST >= ENERGY_MAX) p.energyAt = now();
+  const s = stageInfo(p.stage), h = p.heroes[key], b = HEROES[key], st = heroStats(key, h.level, h.stars, h), sk = advSkillMul(h);
+  const hero = { key, name: b.name, role: b.role, color: b.color, level: h.level, hp: Math.round(st.hp * ADV.hp), atk: Math.round(st.atk * ADV.atk), armor: st.armor, speed: st.speed,
+    skill: { name: b.skill.name, type: b.skill.type, power: Math.round(b.skill.power * sk * 100) / 100 } };
+  // three waves of the stage's enemies, a little stronger each wave; the boss (if any) comes last, alone
+  const plain = s.enemies.filter(k => !String(k).includes('@boss')), boss = s.enemies.find(k => String(k).includes('@boss'));
+  const mk = (k, mul, isBoss) => { const key2 = String(k).split('@')[0], e = ENEMIES[key2], es = enemyStats(key2, s.level);
+    const m = isBoss ? 2.4 : mul; return { key: key2, name: (isBoss ? 'Chieftain ' : '') + e.name, color: e.color, hp: Math.round(es.hp * m), atk: Math.round(es.atk * (isBoss ? 1.1 : mul)), armor: es.armor, speed: es.speed, boss: !!isBoss,
+      ranged: ['shaman', 'imp', 'wraith'].includes(key2) }; };
+  const waves = [0, 1, 2].map(w => (plain.length ? plain : s.enemies).map(k => mk(k, 1 + w * 0.12)));
+  if (boss) waves.push([mk(boss, 1, true)]);
+  const id = crypto.randomBytes(12).toString('hex'), total = waves.reduce((n, w) => n + w.length, 0);
+  for (const [k, v] of advPending) if (now() - v.at > 3.6e6) advPending.delete(k);
+  advPending.set(id, { user: p.name.toLowerCase(), stageIndex: p.stage, total, at: now(), hero: key });
+  save();
+  res.json({ advId: id, hero, waves, stage: s, state: publicState(p) });
+});
+app.post('/api/adventure/finish', auth, (req, res) => {
+  const p = req.player, a = advPending.get(String(req.body.advId || ''));
+  if (!a || a.user !== p.name.toLowerCase()) return res.status(400).json({ error: 'That run has expired. Start a new one.' });
+  advPending.delete(String(req.body.advId));
+  const kills = Math.max(0, Math.min(a.total, Math.round(+req.body.kills || 0))), secs = (now() - a.at) / 1000;
+  // a real run takes time: at least ~1.2 s per enemy defeated (the browser can't just claim a win)
+  const win = req.body.win === true && kills === a.total && secs >= a.total * 1.2;
+  track(p, 'battles'); if (win) track(p, 'wins');
+  const s = stageInfo(a.stageIndex); p.battles++;
+  let rewards;
+  if (win && p.stage === a.stageIndex) { p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++; }
+  else if (win) rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE), gems: 0, win: true };
+  else rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE * Math.max(.3, kills / a.total)), gems: 0, win: false };
+  p.gold += rewards.gold; p.gems += rewards.gems; save();
+  res.json({ win, rewards, stage: s, kills, total: a.total, state: publicState(p) });
+});
+
 app.post('/api/energy/refill', auth, (req, res) => {
   const p = req.player; syncEnergy(p);
   if (p.energy >= ENERGY_MAX) return res.status(400).json({ error: 'Energy is already full.' });

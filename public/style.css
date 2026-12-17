@@ -573,3 +573,45 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 #game .tabs button.on{color:#ffe27a;background:radial-gradient(ellipse at 50% 100%,#ffd24a33,#0000 70%)}
 #game .tabs button.on span{text-shadow:0 0 8px #ffd24a}
 @media (max-width:560px){#auth .auth-card{margin-top:18vh}#auth .logo{top:-86px}}
+
+/* ===== Adventure: one hero runs through the stage (Hero Wars hero mode) ===== */
+#adv{position:fixed;inset:0;z-index:90;background:#120d18;display:block;padding:0}
+#adv.hidden{display:none}
+.adv-stage{position:absolute;inset:0}.adv-stage canvas{display:block;width:100%!important;height:100%!important;touch-action:none}
+.adv-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:10px 12px;z-index:5;pointer-events:none}
+.adv-top>*{pointer-events:auto}
+#adv .sname{background:linear-gradient(#4a3018,#2a1a0c);border:2px solid #d9a54a;border-radius:10px;padding:6px 14px;color:#ffe9b8;font:700 14px Cinzel,serif;box-shadow:0 3px 0 #000a;text-shadow:0 2px 0 #000;white-space:nowrap;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
+.adv-prog{flex:1;position:relative;height:14px;background:#000a;border:2px solid #d9a54a;border-radius:8px;overflow:hidden;max-width:420px;margin:0 auto}
+.adv-prog i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(#ffe27a,#d99a1a);transition:width .2s}
+.adv-prog span{position:absolute;inset:0;font:800 10px/10px Nunito,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 0 #000;padding-top:0}
+.adv-ctl{display:flex;gap:6px}
+#adv .btn.small{border-radius:12px;background:linear-gradient(#5a3a1c,#2e1d0e);border:2px solid #d9a54a;color:#ffe9b8;font-weight:800;box-shadow:0 3px 0 #000a;padding:6px 11px;font-size:12px}
+#adv .btn.small.gold{background:linear-gradient(#ffe27a,#d99a1a);color:#3a2200}
+.adv-boss{position:absolute;top:58px;left:50%;transform:translateX(-50%);width:min(520px,80vw);text-align:center;z-index:5;pointer-events:none}
+.adv-boss span{display:block;font:800 15px Cinzel,serif;color:#ffe2a0;text-shadow:0 2px 0 #000,0 0 12px #c0402a}
+.adv-boss i{display:block;height:12px;border-radius:7px;background:#2a0f12;border:2px solid #000;box-shadow:0 0 0 1px #c09040;overflow:hidden;margin-top:3px}
+.adv-boss b{display:block;height:100%;width:100%;background:linear-gradient(#ff6a4a,#b81e1e);transition:width .25s}
+.adv-hero{position:absolute;left:12px;bottom:14px;display:flex;align-items:center;gap:8px;z-index:5;background:#0008;border:2px solid #d9a54a;border-radius:14px;padding:6px 10px 6px 6px}
+.adv-hero img{width:54px;height:54px;border-radius:10px;border:2px solid #d9a54a;object-fit:cover}
+.adv-hero div{display:flex;flex-direction:column;gap:3px;width:120px}.adv-hero b{color:#fff;font-size:12px}
+.adv-hero .php,.adv-hero .pen{height:7px;background:#000c;border-radius:4px;overflow:hidden;border:1px solid #000}
+.adv-hero .php b{display:block;height:100%;width:100%;background:linear-gradient(#8df07a,#2fae3a);transition:width .2s}.adv-hero .pen b{display:block;height:100%;width:0;background:linear-gradient(#9fd8ff,#3a8ae0)}
+.adv-pad{position:absolute;left:12px;bottom:92px;display:flex;gap:10px;z-index:5}
+.adv-act{position:absolute;right:14px;bottom:14px;display:flex;align-items:flex-end;gap:10px;z-index:5}
+.ab{width:62px;height:62px;border-radius:50%;border:3px solid #d9a54a;background:radial-gradient(#6a4a24,#2e1d0e);color:#ffe9b8;font-size:24px;font-weight:900;box-shadow:0 4px 0 #000a;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;position:relative}
+.ab:active{transform:translateY(2px);box-shadow:0 2px 0 #000a}
+.ab.atk{width:86px;height:86px;font-size:34px;background:radial-gradient(#c0402a,#5a140a)}
+.ab.sk{width:74px;height:74px;font-size:28px;background:radial-gradient(#3a4a8a,#141a3a);opacity:.6}.ab.sk small{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:#fff;text-shadow:0 1px 0 #000}
+.ab.sk.ready{opacity:1;border-color:#fff1b0;box-shadow:0 0 0 2px #ffd24a,0 0 26px #ffd24a;animation:pulse .7s infinite alternate}
+.ab.dash.cool{opacity:.45}
+.ab.mv{width:58px;height:58px}
+.adv-msg{position:absolute;left:0;right:0;top:32%;text-align:center;pointer-events:none;z-index:6;opacity:0;transform:scale(.6);transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.5,1)}
+.adv-msg.on{opacity:1;transform:scale(1)}.adv-msg b{font:900 clamp(34px,7vw,72px) Cinzel,serif;-webkit-text-stroke:2px #000;text-shadow:0 5px 0 #000,0 0 30px currentColor;letter-spacing:2px}
+.adv-msg.small b{font-size:clamp(22px,4vw,38px)}
+@media (max-width:700px){.adv-top{flex-wrap:wrap}#adv .sname{max-width:60vw;font-size:12px}.adv-prog{order:3;flex-basis:100%;max-width:none}.adv-hero div{width:90px}.adv-hero{bottom:auto;top:116px;left:10px}.adv-boss{top:186px}.ab{width:54px;height:54px}.ab.atk{width:76px;height:76px}.adv-pad{bottom:14px}}
+/* hero picker */
+.hpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin:12px 0}
+.hpick button{background:#0004;border:2px solid #ffffff22;border-radius:12px;padding:6px;cursor:pointer;color:inherit;display:flex;flex-direction:column;align-items:center;gap:4px}
+.hpick button img{width:72px;height:72px;border-radius:10px;object-fit:cover}.hpick button small{color:var(--dim);font-size:11px}
+.hpick button.on{border-color:#ffd24a;box-shadow:0 0 14px #ffd24a88}
+.advpick img{width:22px;height:22px;border-radius:6px;vertical-align:middle;margin-right:4px}
