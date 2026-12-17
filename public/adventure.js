@@ -10,6 +10,10 @@
   const HEROKEYS = new Set(['arkos', 'bram', 'fen', 'goran', 'kesh', 'lyra', 'mirelle', 'oriel', 'sable', 'tor', 'wren', 'ysolde', 'zephra', 'ignar', 'nerith', 'gromm', 'aeris']);
   const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
   const RANGED_HERO = new Set(['archer', 'mage', 'healer', 'support']);
+  // what each fighter hits with: picks the impact sound and how a clash looks
+  const KIND = d => { const r = d.role, k = String(d.key || ''); if (r === 'archer') return 'arrow'; if (r === 'mage' || r === 'healer' || r === 'support') return 'magic'; if (r === 'tank' || r === 'titan') return 'blunt';
+    if (/wolf|drake/.test(k)) return 'claw'; if (/troll/.test(k)) return 'blunt'; if (/shaman|imp|wraith/.test(k)) return 'magic'; return 'blade'; };
+  const METAL = new Set(['blade', 'blunt']);
   const SIZE = { troll: 1.3, drake: 1.35, wolf: 1.08, imp: .95, goblin: .98 };
   const hex = c => Phaser.Display.Color.HexStringToColor(c || '#ffd24a').color;
   let POSES = null;
@@ -237,7 +241,12 @@
         if (e.side === 'e') telegraph(e);
         S.time.delayedCall(e.side === 'a' ? 170 : 320, () => {
           if (e.dead) return; setPose(e, 'strike');
-          if (!e.ranged) { S.tweens.add({ targets: e, kb: e.face * e.bw * .18, duration: 90, yoyo: true }); trail(e); slash(t.x + t.kb, t.y - t.bw * .45, t.bw * .42, e.face, hex(e.side === 'a' ? e.d.color : '#ff5a3a')); hit(e, t, 1); }
+          if (!e.ranged) { S.tweens.add({ targets: e, kb: e.face * e.bw * .18, duration: 90, yoyo: true }); trail(e); sfx('swing', KIND(e.d) === 'blunt');
+            // two melee fighters swinging at the same moment: their weapons meet (clash); otherwise a facing melee target sometimes parries
+            const bothMetal = !t.ranged && !t.dead && METAL.has(KIND(t.d)) && KIND(e.d) !== 'claw', facing = Math.sign(e.x - t.x) === t.face;
+            if (bothMetal && t.state === 'attack' && facing && Math.random() < .7) clash(e, t);
+            else if (bothMetal && facing && t.state !== 'hurt' && !t.boss && Math.random() < (t.side === 'a' ? .12 : .18)) parry(e, t);
+            else { slash(t.x + t.kb, t.y - t.bw * .45, t.bw * .42, e.face, hex(e.side === 'a' ? e.d.color : '#ff5a3a')); hit(e, t, 1); } }
           else shoot(e, t, () => hit(e, t, 1));
           S.time.delayedCall(240, () => { if (!e.dead) { e.state = 'idle'; setPose(e, null); } });
         });
@@ -257,9 +266,47 @@
         t.kb += (src.face || 1) * t.bw * (crit ? .26 : .11) * (t.boss ? .4 : 1);
         if (t.state !== 'attack' && t.state !== 'cast' && !t.boss) { t.state = 'hurt'; setPose(t, 'hurt'); S.time.delayedCall(220, () => { if (!t.dead && t.state === 'hurt') { t.state = 'idle'; setPose(t, null); } }); }
         if ((crit || o.big) && t.side === 'e' && !t.boss) launch(t);
-        if (crit || o.big) { cam.shake(180, .008); freeze = 80; punch(); sfx('crit'); } else { freeze = 40; sfx('hit'); }
+        if (crit || o.big) { cam.shake(180, .008); freeze = 80; punch(); sfx('crit'); } else { freeze = 40; sfx('hit', o.kind || KIND(src.d)); }
         if (t.boss) $('#advBossHp').style.width = (100 * t.hp / t.maxHp) + '%';
         if (t.hp <= 0) die(t);
+      }
+      // weapons meet: bright spark burst where the blades cross, a ringing clang, both fighters pushed apart, a tiny freeze-frame
+      function clashFx(x, y, c1, c2, big) { window.__rovClash = (window.__rovClash || 0) + 1;
+        const sc = BW / 260 * (big ? 1.5 : 1);
+        const fl = S.add.image(x, y, 'glow').setTint(0xffffff).setBlendMode('ADD').setDepth(9560).setScale(sc * .6).setAlpha(1);
+        S.tweens.add({ targets: fl, scale: sc * 3, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => fl.destroy() });
+        [0, 45].forEach((a, i) => { const st = S.add.image(x, y, 'star4').setTint(i ? 0xfff2b0 : 0xffffff).setBlendMode('ADD').setDepth(9570).setAngle(a).setScale(sc * .2);
+          S.tweens.add({ targets: st, scale: sc * (i ? 1.3 : 1.9), angle: a + (i ? -25 : 25), alpha: 0, duration: 440 + i * 100, ease: 'Cubic.easeOut', onComplete: () => st.destroy() }); });
+        // the two blades: crossed streaks in each fighter's colour
+        const g = S.add.graphics({ x, y }).setDepth(9550).setBlendMode('ADD'); const L = BW * .32 * (big ? 1.3 : 1);
+        [[c1, 1], [c2, -1]].forEach(([c, s]) => { g.lineStyle(BW * .045, c, .9); g.lineBetween(-L * s, -L * .8, L * s, L * .8); g.lineStyle(BW * .018, 0xffffff, 1); g.lineBetween(-L * s, -L * .8, L * s, L * .8); });
+        g.setScale(.6); S.tweens.add({ targets: g, scale: 1.3, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => g.destroy() });
+        sparks(x, y, [0xffffff, 0xffe28a, 0xffb040], big ? 30 : 20); sparks(x, y - BW * .05, [c1, c2], 10);
+        const emb = S.add.particles(0, 0, 'dot', { speed: { min: 60, max: 220 }, angle: { min: 200, max: 340 }, gravityY: 900, lifespan: { min: 380, max: 720 }, scale: { start: BW / 900, end: 0 }, tint: [0xffd060, 0xff8a30, 0xffffff], blendMode: 'ADD', emitting: false });
+        emb.setDepth(9540); emb.explode(big ? 30 : 20, x, y); S.time.delayedCall(900, () => emb.destroy());
+        ring(x, y, 0xffe9a0, BW * (big ? .9 : .6));
+        const wf = S.add.rectangle(cam.worldView.centerX, cam.worldView.centerY, cam.worldView.width * 1.2, cam.worldView.height * 1.2, 0xffffff, big ? .22 : .12).setDepth(9900).setBlendMode('ADD');
+        S.tweens.add({ targets: wf, alpha: 0, duration: 120, onComplete: () => wf.destroy() });
+        const w = S.add.text(x, y - BW * .35, big ? 'CLASH!' : 'CLANG!', { fontFamily: 'Georgia, serif', fontStyle: 'bold', fontSize: Math.round(BW * (big ? .2 : .16)) + 'px', color: '#fff3c4', stroke: '#6a3a00', strokeThickness: Math.round(BW * .03) }).setOrigin(.5).setDepth(9600).setScale(.4).setAngle(rnd(-8, 8));
+        S.tweens.add({ targets: w, scale: 1, duration: 120, ease: 'Back.easeOut', onComplete: () => S.tweens.add({ targets: w, y: w.y - BW * .15, alpha: 0, duration: 420, delay: 160, onComplete: () => w.destroy() }) });
+        cam.shake(big ? 220 : 140, big ? .011 : .007); punch(); freeze = big ? 110 : 85; sfx('clang');
+      }
+      function clash(a, b) {
+        const x = (a.x + a.kb + b.x + b.kb) / 2, y = Math.min(a.y - a.bw * .5, b.y - b.bw * .5), big = a.boss || b.boss || Math.random() < .25;
+        clashFx(x, y, hex(a.side === 'a' ? a.d.color : '#ff5a3a'), hex(b.side === 'a' ? b.d.color : '#ff5a3a'), big);
+        // both are thrown back a step; the stronger one wins a little chip damage
+        a.kb -= a.face * a.bw * .22; b.kb -= b.face * b.bw * .22; setPose(b, 'hurt');
+        if (a.side === 'a') a.energy = Math.min(100, a.energy + 10);
+        const win = a.atk >= b.atk ? a : b, lose = win === a ? b : a;
+        S.time.delayedCall(140, () => { if (!lose.dead) hit(win, lose, .35, { crit: 0, noEnergy: true, kind: 'blunt' }); });
+        b.state = 'idle'; b.cd = Math.max(b.cd, 260); S.time.delayedCall(220, () => { if (!b.dead && b.state === 'idle') setPose(b, null); });
+      }
+      function parry(a, t) {
+        const x = (a.x + a.kb + t.x + t.kb) / 2, y = t.y - t.bw * .5;
+        clashFx(x, y, 0xcfe6ff, hex(t.side === 'a' ? t.d.color : '#ff5a3a'), false); sfx('block');
+        num(t, 'PARRY', '#cfe6ff', 26); a.kb -= a.face * a.bw * .16; setPose(t, 'windup'); S.time.delayedCall(180, () => { if (!t.dead && t.state !== 'attack') setPose(t, null); });
+        if (t.side === 'a') t.energy = Math.min(100, t.energy + 12);
+        hit(a, t, .25, { crit: 0, noEnergy: true });
       }
       function die(t) {
         t.dead = true; t.state = 'dead'; setPose(t, 'hurt'); sfx('death');
@@ -350,7 +397,7 @@
       function punch() { cam.zoomTo(1.04, 60); S.time.delayedCall(80, () => cam.zoomTo(1, 160)); }
       function trail(e, n = 3) { for (let i = 0; i < n; i++) S.time.delayedCall(i * 40, () => { if (!e.c.active) return; const s = e.posed ? e.pose : e.img; const g = S.add.image(e.c.x + s.x, e.c.y + s.y + e.body.y, s.texture.key).setOrigin(s.originX, s.originY).setDisplaySize(s.displayWidth, s.displayHeight).setFlipX(s.flipX).setTintFill(e.side === 'a' ? hex(e.d.color) : 0xff6a4a).setAlpha(.32).setBlendMode('ADD').setDepth(e.c.depth - 1); S.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() }); }); }
       function shoot(e, t, done) {
-        sfx('shoot'); const col = e.side === 'a' ? hex(e.d.color) : 0xff7a3a, arrow = e.d.role === 'archer';
+        sfx('shoot', KIND(e.d)); const col = e.side === 'a' ? hex(e.d.color) : 0xff7a3a, arrow = e.d.role === 'archer';
         const o = S.add.image(e.x + e.face * e.bw * .3, e.y - e.bw * .5, arrow ? 'streak' : 'glow').setTint(col).setBlendMode('ADD').setDepth(9300).setScale(arrow ? BW / 220 : BW / 380);
         const tr = S.add.particles(0, 0, 'dot', { follow: o, frequency: 14, lifespan: 300, scale: { start: BW / 560, end: 0 }, tint: [col, 0xffffff], blendMode: 'ADD' }).setDepth(9290);
         S.tweens.add({ targets: o, x: t.x, y: t.y - t.bw * .45, duration: 260, ease: 'Quad.easeIn', onComplete: () => { o.destroy(); tr.stop(); S.time.delayedCall(320, () => tr.destroy()); done(); } });
