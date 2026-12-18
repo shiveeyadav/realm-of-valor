@@ -60,6 +60,7 @@ function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remo
 
 function renderTop() {
   if (!S) return;
+  window.RovPets = Object.fromEntries((S.heroes || []).filter(h => h.pet).map(h => [h.key, h.pet])); // pets that join their heroes in battle
   $('#pname').textContent = S.name;
   $('#ppower').textContent = 'Team power ' + fmt(S.teamPower);
   $('#gold').textContent = fmt(S.gold);

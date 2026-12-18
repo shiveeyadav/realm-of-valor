@@ -258,6 +258,29 @@
       c.innerHTML = `<b>${comboN}</b><small>HITS!</small>`; c.classList.add('on'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
     }
     // ---------- positions ----------
+    // ---------- pets: like Hero Wars, a hero's patron pet runs beside them and pounces now and then ----------
+    // (looks only: who wins is decided by the same fight the server checks)
+    const PET = {};
+    if (S._petUpd) S.events.off('update', S._petUpd);
+    for (const u of st.units) { const pt = u.side === 'a' && (window.RovPets || {})[u.key], f = F[u.id]; if (!pt) continue;
+      const glow = S.add.image(f.c.x, f.c.y, 'dot').setTint(col(pt.color)).setBlendMode('ADD').setAlpha(.45).setScale(f.bw / 64 * .55, f.bw / 64 * .2);
+      const t = S.add.text(f.c.x - f.dir * f.bw * .55, f.c.y, pt.glyph, { fontSize: Math.round(f.bw * .42) + 'px' }).setOrigin(.5, 1).setScale(-f.dir || 1, 1);
+      t.setDepth(f.c.depth + 1); glow.setDepth(f.c.depth);
+      PET[u.id] = { t, glow, pt, x: t.x, y: t.y, busy: false }; }
+    S._petUpd = (time) => { for (const id in PET) { const p = PET[id], f = F[id]; if (p.busy) continue;
+      const dead = U[id].hp <= 0, tx = f.c.x + f.b.x + f.dir * f.bw * .32, ty = f.c.y + f.bw * .1;
+      const dx = tx - p.x; p.x += dx * .12; p.y += (ty - p.y) * .12; const run = Math.abs(dx) > 2 * K;
+      p.t.setPosition(p.x, p.y - (dead ? 0 : run ? Math.abs(Math.sin(time / 90)) * 10 * K : Math.abs(Math.sin(time / 380)) * 3 * K));
+      p.t.setAlpha(dead ? .35 : 1); p.t.setAngle(dead ? -f.dir * 70 : run ? Math.sin(time / 90) * 8 : 0); p.glow.setPosition(p.x, p.y).setAlpha(dead ? 0 : .45);
+      p.t.setDepth(f.c.depth + f.bw * .15); p.glow.setDepth(f.c.depth + f.bw * .14); } };
+    S.events.on('update', S._petUpd);
+    async function petPounce(srcId, tgtId) { const p = PET[srcId]; if (!p || p.busy || skip || !F[tgtId] || U[srcId].hp <= 0) return;
+      p.busy = true; const q = pos(tgtId, 'feet'), back = { x: p.x, y: p.y }, d = fdir(srcId);
+      SX().shoot && SX().shoot();
+      await new Promise(r => S.tweens.add({ targets: p.t, x: q.x - d * F[tgtId].bw * .25, y: q.y - F[tgtId].bw * .3, angle: d * 25, duration: 230 / speed, ease: 'Quad.easeOut', onComplete: r }));
+      burst(q.x, q.y - F[tgtId].bw * .4, { n: 14, tint: [col(p.pt.color), 0xffffff], sp: [90, 280], life: [250, 500], size: .55 });
+      await new Promise(r => S.tweens.add({ targets: p.t, x: back.x, y: back.y, angle: 0, duration: 260 / speed, ease: 'Quad.easeIn', onComplete: r }));
+      p.x = back.x; p.y = back.y; p.busy = false; }
     function pos(id, part = 'mid') {
       const f = F[id], x = f.c.x + f.b.x, y = f.c.y + f.b.y;
       return { x, y: part === 'feet' ? f.c.y : part === 'head' ? y - f.bw * .82 : y - f.bw * .45, w: f.bw, h: f.bw };
@@ -939,7 +962,8 @@
       }
       if (st.over) break;
       const ev = E.step(st, false);
-      if (ev) { await waitIdle(ev.src); if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src); }
+      if (ev) { await waitIdle(ev.src); if (ev.t === 'skill') await playSkill(ev); else await playAttack(ev); setBars(ev.src);
+        if (PET[ev.src] && ev.hits && ev.hits[0] && !ev.hits[0].dodge && (ev.t === 'skill' || Math.random() < .3)) petPounce(ev.src, ev.hits[0].id); }
       if (skip) { if (++skipN % 30 === 0) await wait(0); } else await sleep(60);
     }
     shuffle.remove();

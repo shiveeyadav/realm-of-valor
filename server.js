@@ -148,6 +148,8 @@ function syncEnergy(p) {
   if (gained > 0) { p.energy = Math.min(ENERGY_MAX, p.energy + gained); p.energyAt += gained * ENERGY_REGEN_MS; if (p.energy >= ENERGY_MAX) p.energyAt = now(); }
 }
 
+const { PETS } = require('./game/extras');
+function petOf(p, key) { const e = Object.entries(p.pets || {}).find(([, v]) => v.patron === key); return e && PETS[e[0]] ? { key: e[0], name: PETS[e[0]].name, glyph: PETS[e[0]].glyph, color: PETS[e[0]].color, lv: e[1].lv } : null; }
 function publicState(p) {
   const heroes = Object.entries(p.heroes).map(([key, h]) => {
     const st = heroStats(key, h.level, h.stars, h);
@@ -155,7 +157,7 @@ function publicState(p) {
     return { key, name: b.name, role: b.role, rarity: b.rarity, glyph: b.glyph, color: b.color, level: h.level, stars: h.stars,
       ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level),
       rank: h.rank || 0, gear: h.gear || {}, skillLv: h.skill || 1, skillMax: PG.SKILL_MAX, skillCost: PG.skillCost(h.skill || 1), skillNeeds: PG.skillNeedsLevel(h.skill || 1),
-      need: PG.itemsNeeded(h.rank || 0), promoteCost: PG.promoteCost(h.rank || 0) };
+      need: PG.itemsNeeded(h.rank || 0), promoteCost: PG.promoteCost(h.rank || 0), pet: petOf(p, key) };
   }).sort((a, b) => b.power - a.power);
   const s = stageInfo(p.stage);
   syncEnergy(p); ensureCode(p);
