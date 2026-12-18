@@ -166,7 +166,7 @@ function publicState(p) {
     energy: p.energy, energyMax: ENERGY_MAX, energyCost: ENERGY_COST, refillGems: REFILL_GEMS,
     nextEnergyIn: p.energy >= ENERGY_MAX ? 0 : Math.max(0, ENERGY_REGEN_MS - (now() - p.energyAt)),
     items: Object.fromEntries(PG.SLOTS.map(x => [x.id, (p.items || {})[x.id] || 0])), ranks: PG.RANKS, slots: PG.SLOTS.map(({ id, name, icon, stat }) => ({ id, name, icon, stat })), guild: p.guild || null,
-    name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
+    coins: p.coins || 0, name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
@@ -575,7 +575,7 @@ function arena(p) {
   return p.arena;
 }
 const tierOf = pts => [...ARENA_TIERS].reverse().find(t => pts >= t.min);
-function arenaTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars, rank: p.heroes[k].rank || 0, gear: { ...(p.heroes[k].gear || {}) }, skill: p.heroes[k].skill || 1 })); }
+function arenaTeam(p) { return p.team.filter(k => p.heroes[k]).map(k => ({ key: k, level: p.heroes[k].level, stars: p.heroes[k].stars, rank: p.heroes[k].rank || 0, gear: { ...(p.heroes[k].gear || {}) }, skill: p.heroes[k].skill || 1, petBonus: p.heroes[k].petBonus })); }
 function makeOpps(p) {
   const a = arena(p), mine = arenaTeam(p), avg = Math.max(1, Math.round(mine.reduce((s, h) => s + h.level, 0) / Math.max(1, mine.length)));
   const real = Object.values(db.users).map(u => u.player).filter(o => o.name.toLowerCase() !== p.name.toLowerCase() && o.team && o.team.length)
@@ -617,6 +617,9 @@ app.post('/api/arena/start', auth, (req, res) => {
   res.json({ battleId: id, seed, units, stage: { chapter: 3, stage: 'Arena', chapterName: 'vs ' + o.name, arena: true }, state: publicState(p) });
 });
 
+// Pets, Shop, Airship expeditions and Grand Arena live in game/extras.js
+const EX = { app, auth, db, save, publicState, pending, buildUnits, simulate, heroStats, power, HEROES, TITANS, PG, today, now, track, syncEnergy, BOT_NAMES };
+require('./game/extras').install(EX);
 app.post('/api/battle/finish', auth, (req, res) => {
   const p = req.player, b = pending.get(String(req.body.battleId || ''));
   if (!b || b.user !== p.name.toLowerCase()) return res.status(400).json({ error: 'That battle has expired. Start a new one.' });
@@ -628,12 +631,13 @@ app.post('/api/battle/finish', auth, (req, res) => {
   if (b.outland) return outlandFinish(p, b, result, res);
   if (b.raid) return raidFinish(p, b, result, res);
   if (b.valley) return valleyFinish(p, b, result, res);
+  if (b.grand) return EX.grandFinish(p, b, result, res);
   if (b.arena) {
     const a = arena(p), diff = Math.max(-15, Math.min(15, Math.round((b.arena.points - a.points) / 10)));
     const change = result.win ? 20 + diff : -Math.max(5, 10 - diff);
     a.points = Math.max(0, a.points + change); result.win ? a.wins++ : a.losses++;
     const rewards = result.win ? { gold: 1200, gems: 25, win: true, items: dropItems(p, 1) } : { gold: 300, gems: 0, win: false };
-    p.gold += rewards.gold; p.gems += rewards.gems;
+    p.gold += rewards.gold; p.gems += rewards.gems; EX.arenaCoins(p, result.win); rewards.coins = result.win ? 30 : 10;
     track(p, 'battles'); if (result.win) track(p, 'wins'); if (casts && casts.length) track(p, 'supers', Math.min(casts.length, 20));
     if (b.arena.opp.startsWith('p:')) { const d = db.users[b.arena.opp.slice(2)]; if (d) { const da = arena(d.player); da.points = Math.max(0, da.points + (result.win ? -5 : 5)); } }
     makeOpps(p); save();

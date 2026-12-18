@@ -53,7 +53,7 @@ function welcome(w) {
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ITEM_ICON = { blade: '🗡️', plate: '🥋', helm: '⛑️', charm: '📿' };
-function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy, ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
+function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy, r.coins && '🏅 ' + r.coins, r.potions && '⚗️ ' + r.potions, ...Object.values(r.petShards || {}).filter(Boolean).map(n => '🔮 ×' + n), ...Object.values(r.titanSouls || {}).filter(Boolean).map(n => '🗿 ×' + n), ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
 
 function logout() { token = ''; localStorage.removeItem('rov_token'); $('#game').classList.add('hidden'); $('#auth').classList.remove('hidden'); }
 function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remove('hidden'); renderTop(); render(); }
@@ -413,8 +413,8 @@ async function ranks() {
 
 // ---------- modes: Tower, Outland and Guild ----------
 let mode = localStorage.getItem('rov_mode') || 'tower';
-function modes() { const M = { tower: towerTab, outland: outlandTab, titans: titansTab, guild: guildTab }; (M[mode] || towerTab)(); }
-const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['titans', '🗿 Titans'], ['guild', '🏰 Guild']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function modes() { const M = { tower: towerTab, outland: outlandTab, titans: titansTab, guild: guildTab, pets: petsTab, airship: airshipTab, shop: shopTab }; (M[mode] || towerTab)(); }
+const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['titans', '🗿 Titans'], ['guild', '🏰 Guild'], ['pets', '🐾 Pets'], ['airship', '🛸 Airship'], ['shop', '🛒 Shop']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-mode2]'); if (!b) return; mode = b.dataset.mode2; localStorage.setItem('rov_mode', mode); modes(); });
 async function fightThen(startPath, body, done) {
   const start = await api(startPath, body); const casts = await playBattle(start); const j = await api('battle/finish', { battleId: start.battleId, casts }); done(j, start);
@@ -535,11 +535,13 @@ function pickBlessing(list) {
 
 // ---------- arena ----------
 async function arena() {
-  $('#view').innerHTML = '<h2>Arena</h2><div class="card">Loading…</div>';
+  if (arenaMode === 'grand') return grandTab();
+  $('#view').innerHTML = arenaBar() + '<h2>Arena</h2><div class="card">Loading…</div>';
   let A;
   try { A = (await api('arena')).arena; } catch (e) { toast(e.message); return; }
   const tierCls = A.tier.name.toLowerCase();
-  $('#view').innerHTML = `<h2>Arena</h2>
+  if (tab !== 'arena' || arenaMode !== 'arena') return;
+  $('#view').innerHTML = arenaBar() + `<h2>Arena</h2>
     <div class="card arena-head">
       <div class="tier ${tierCls}"><span>${A.tier.name}</span><b>${fmt(A.points)}</b><small>points</small></div>
       <div class="ainfo"><div>Wins <b>${A.wins}</b> · Losses <b>${A.losses}</b></div><div>Fights left today <b>${A.triesLeft}/${A.tries}</b></div>
@@ -565,7 +567,7 @@ async function arena() {
       const newTier = tierOf(j.arena.points), up = A.tiers.indexOf(newTier) > A.tiers.findIndex(t => t.name === A.tier.name);
       $('#modalCard').innerHTML = `${up ? `<div class="rankup"><div class="tier ${newTier.name.toLowerCase()}"><span>${newTier.name}</span></div><b>RANK UP!</b></div>` : ''}<h3 class="${j.win ? 'win' : 'lose'}">${j.win ? 'Victory!' : 'Defeat'}</h3><p>vs ${j.arena.opponent}</p>
         <p class="ptschange ${j.arena.change >= 0 ? 'up' : 'down'}">${j.arena.change >= 0 ? '+' : ''}${j.arena.change} points → <span id="ptsCount">${fmt(A.points)}</span></p>
-        <p>🪙 +${fmt(j.rewards.gold)}${j.rewards.gems ? ' · 💎 +' + j.rewards.gems : ''}</p><button class="btn gold" id="mOk">Continue</button>`;
+        <p>🪙 +${fmt(j.rewards.gold)}${j.rewards.gems ? ' · 💎 +' + j.rewards.gems : ''}${j.rewards.coins ? ' · 🏅 +' + j.rewards.coins : ''}</p><button class="btn gold" id="mOk">Continue</button>`;
       $('#modal').classList.remove('hidden'); $('#mOk').onclick = () => { const r = $('#modalCard').getBoundingClientRect(); $('#modal').classList.add('hidden'); flyLoot(j.rewards, r); arena(); };
       // points count up (or down) to the new total
       const from = A.points, to = j.arena.points, t0 = performance.now();

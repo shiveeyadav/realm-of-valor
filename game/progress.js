@@ -18,6 +18,7 @@ const skillNeedsLevel = lv => lv * 3 - 1;                         // hero level 
 function gearMul(h) {
   const r = (h && h.rank) || 0, g = (h && h.gear) || {}, m = { hp: 1 + RANK_BONUS * r, atk: 1 + RANK_BONUS * r, armor: 1 + RANK_BONUS * r };
   for (const s of SLOTS) if (g[s.id]) for (const k in s.add) m[k] += s.add[k] * (r + 1);
+  const pb = h && h.petBonus; if (pb) for (const k in pb) if (k in m) m[k] += pb[k]; // pet patron
   return m;
 }
 const skillMul = h => 1 + 0.1 * (((h && h.skill) || 1) - 1);
