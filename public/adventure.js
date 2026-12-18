@@ -81,8 +81,12 @@
         g.fillStyle(0xffffff, 1); g.fillRect(0, 0, 64, 6); g.generateTexture('streak', 64, 6); g.clear();
         g.fillStyle(0xffffff, 1); g.fillPoints([{ x: 64, y: 0 }, { x: 74, y: 54 }, { x: 128, y: 64 }, { x: 74, y: 74 }, { x: 64, y: 128 }, { x: 54, y: 74 }, { x: 0, y: 64 }, { x: 54, y: 54 }], true); g.generateTexture('star4', 128, 128); g.clear();
         for (let i = 12; i > 0; i--) { g.fillStyle(0xffffff, .09); g.fillCircle(64, 64, i * 5.3); } g.generateTexture('glow', 128, 128); g.destroy();
-        const src = S.textures.get('lv').getSourceImage(), sc = H / src.height, tw = src.width * sc;
-        for (let i = 0, x = 0; x < worldLen + tw; i++, x += tw) S.add.image(x, 0, 'lv').setOrigin(0, 0).setScale(sc).setFlipX(i % 2 === 1).setDepth(-100);
+        // the level art has its dirt path starting ~80% down: line the image up so the heroes' feet stand ON that path
+        // (on phones the ground sits higher on screen, so the art slides up and the strip below is filled with the same soil)
+        const src = S.textures.get('lv').getSourceImage(), sc = H / src.height, tw = src.width * sc, FEET = .885, y0 = Math.min(0, groundY - FEET * H);
+        for (let i = 0, x = 0; x < worldLen + tw; i++, x += tw) S.add.image(x, y0, 'lv').setOrigin(0, 0).setScale(sc).setFlipX(i % 2 === 1).setDepth(-100);
+        if (y0 < 0) { const px = S.textures.getPixel(Math.floor(src.width / 2), src.height - 3, 'lv'), soil = px ? px.color : 0x2a1a24;
+          S.add.rectangle(0, H + y0 - 1, worldLen + tw, -y0 + 2, soil, 1).setOrigin(0, 0).setDepth(-100); }
         const vg = S.add.graphics().setScrollFactor(0).setDepth(9000); vg.fillGradientStyle(0, 0, 0, 0, 0, 0, .55, .55); vg.fillRect(0, H * .82, W, H * .18);
         dark = S.add.rectangle(0, 0, W, H, 0x05030a, 1).setOrigin(0).setScrollFactor(0).setDepth(8000).setAlpha(0);
         cam.setBounds(0, 0, worldLen, H);
@@ -100,7 +104,7 @@
       // ---------- fighters ----------
       function make(d, side, x, y) {
         const k = d.key, bw = BW * (SIZE[k] || 1) * (d.boss ? 1.5 : 1), c = S.add.container(x, y).setDepth(y);
-        const sh = S.add.ellipse(0, 0, bw * .55, bw * .12, 0x000000, .45);
+        const sh = S.add.ellipse(0, -bw * .01, bw * .5, bw * .1, 0x000000, .55);
         const aura = S.add.image(0, -bw * .45, 'glow').setTint(hex(side === 'a' ? d.color : '#ff3a2a')).setBlendMode('ADD').setAlpha(0).setScale(bw / 90);
         const body = S.add.container(0, 0);
         const img = S.add.image(0, 0, 'cut_' + k).setOrigin(.5, 1).setDisplaySize(bw, bw);
@@ -166,11 +170,13 @@
         }
         moveHero(L, mv, blocking, dt, alive.length);
         // the rest of the party follows the lead and fights by itself
+        // like Hero Wars, the whole party fights: melee heroes walk up to the nearest enemy on their own lane,
+        // ranged heroes keep a safe distance but stay in range; with no enemies they fall back into formation
         allies.filter(a => !a.dead && a !== L).forEach((a, i) => {
           if (a.state === 'attack' || a.state === 'cast') return;
           const t = alive.length ? nearest(a, alive) : null;
           let want = L.x - (i + 1) * a.bw * .42 - (a.ranged ? a.bw * .25 : 0);
-          if (t && !a.ranged) want = Math.min(t.x - a.bw * .6, Math.max(want, L.x - a.bw * .9));
+          if (t) want = a.ranged ? Math.min(t.x - a.range * .7, Math.max(want, t.x - a.range * .92)) : t.x - a.range * .78 - (i % 2) * a.bw * .08;
           const d = want - a.x; moveHero(a, Math.abs(d) > a.bw * .12 ? Math.sign(d) : 0, blocking, dt, alive.length, true);
         });
         for (const a of allies) {
@@ -235,6 +241,7 @@
         const t = nearest(e, e.side === 'a' ? ents.filter(x => !x.dead) : allies.filter(x => !x.dead));
         if (!t || Math.abs(t.x - e.x) > e.range * (manual ? 1.25 : 1)) { if (manual) swingAir(e); return; }
         e.state = 'attack'; e.cd = (e.side === 'a' ? 820 : 1350) * 100 / Math.max(60, e.speed);
+        if (e.side === 'a') { const sw = window.__advSwings = window.__advSwings || {}; sw[e.k] = (sw[e.k] || 0) + 1; } // swings per hero (for tests)
         e.face = Math.sign(t.x - e.x) || e.face; setFlip(e);
         setPose(e, 'windup');
         S.tweens.add({ targets: e, kb: -e.face * e.bw * .07, duration: 160 });
