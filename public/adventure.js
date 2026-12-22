@@ -7,8 +7,8 @@
   const $ = s => document.querySelector(s);
   const rnd = (a, b) => a + Math.random() * (b - a);
   const sfx = (k, ...a) => { try { const s = window.Sfx; s && s[k] && s[k](...a); } catch (_) {} };
-  const HEROKEYS = new Set(['arkos', 'bram', 'fen', 'goran', 'kesh', 'lyra', 'mirelle', 'oriel', 'sable', 'tor', 'wren', 'ysolde', 'zephra', 'ignar', 'nerith', 'gromm', 'aeris']);
-  const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
+  const HEROKEYS = new Set(['arkos', 'bram', 'fen', 'goran', 'kesh', 'lyra', 'mirelle', 'oriel', 'sable', 'tor', 'wren', 'ysolde', 'zephra', 'ignar', 'nerith', 'gromm', 'aeris', 'kira', 'bjorn', 'zahra', 'amun', 'marina', 'thalos']);
+  const artName = k => (HEROKEYS.has(String(k).split('-')[0]) ? 'hero_' : 'enemy_') + k;
   const RANGED_HERO = new Set(['archer', 'mage', 'healer', 'support']);
   // what each fighter hits with: picks the impact sound and how a clash looks
   const KIND = d => { const r = d.role, k = String(d.key || ''); if (r === 'archer') return 'arrow'; if (r === 'mage' || r === 'healer' || r === 'support') return 'magic'; if (r === 'tank' || r === 'titan') return 'blunt';
@@ -40,9 +40,9 @@
     if (!POSES) POSES = await fetch('/art/pose/poses.json').then(r => r.json()).catch(() => ({}));
     const r0 = stageEl.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r0.width * dpr), H = Math.round(r0.height * dpr);
     const narrow = r0.width < r0.height;
-    const chapter = ((start.stage.chapter || 1) - 1) % 6 + 1;
+    const chapter = ((start.stage.chapter || 1) - 1) % 6 + 1, ak = k => window.RovSkin ? RovSkin.key(k, chapter) : k; // the chapter's costume when there is one
     $('#advName').textContent = `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName}`;
-    $('#advParty').innerHTML = party.map((h, i) => `<button class="pp" data-i="${i}" aria-label="${h.name}: super attack"><img src="/art/face/${artName(h.key)}.jpg" alt=""><span class="php"><b></b></span><span class="pen"><b></b></span><small>${h.name.split(' ')[0]}</small></button>`).join('');
+    $('#advParty').innerHTML = party.map((h, i) => `<button class="pp" data-i="${i}" aria-label="${h.name}: super attack"><img src="/art/face/${artName(ak(h.key))}.jpg" alt=""><span class="php"><b></b></span><span class="pen"><b></b></span><small>${h.name.split(' ')[0]}</small></button>`).join('');
     let auto = localStorage.getItem('rov_advauto') === '1'; const paintAuto = () => { $('#advAuto').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#advAuto').classList.toggle('gold', auto); }; paintAuto();
     $('#advAuto').onclick = () => { auto = !auto; localStorage.setItem('rov_advauto', auto ? '1' : '0'); paintAuto(); };
     $('#advSnd').onclick = () => { if (window.Sfx) { const on = Sfx.toggle(); $('#advSnd').textContent = on ? '🔊' : '🔈'; } };
@@ -53,7 +53,7 @@
         constructor() { super('run'); }
         preload() {
           this.load.image('lv', `/art/lv${chapter}.jpg`);
-          const keys = new Set([...party.map(h => h.key), ...start.waves.flat().map(e => e.key)]);
+          const keys = new Set([...party.map(h => ak(h.key)), ...start.waves.flat().map(e => e.key)]);
           for (const k of keys) {
             this.load.image('cut_' + k, `/art/cut/${artName(k)}.webp`);
             for (const p of ['windup', 'strike', 'cast', 'hurt', 'walk1', 'walk2']) if (POSES[k] && POSES[k][p]) this.load.image(`pose_${k}_${p}`, `/art/pose/${k}_${p}.webp`);
@@ -107,11 +107,11 @@
         const sh = S.add.ellipse(0, -bw * .01, bw * .5, bw * .1, 0x000000, .55);
         const aura = S.add.image(0, -bw * .45, 'glow').setTint(hex(side === 'a' ? d.color : '#ff3a2a')).setBlendMode('ADD').setAlpha(0).setScale(bw / 90);
         const body = S.add.container(0, 0);
-        const img = S.add.image(0, 0, 'cut_' + k).setOrigin(.5, 1).setDisplaySize(bw, bw);
-        const pose = S.add.image(0, 0, 'cut_' + k).setOrigin(0, 0).setVisible(false);
+        const a = side === 'a' ? ak(k) : k, img = S.add.image(0, 0, 'cut_' + a).setOrigin(.5, 1).setDisplaySize(bw, bw);
+        const pose = S.add.image(0, 0, 'cut_' + a).setOrigin(0, 0).setVisible(false);
         body.add([img, pose]); c.add([sh, aura, body]);
         const bar = S.add.graphics(); c.add(bar);
-        const e = { d, k, side, c, body, img, pose, bar, aura, bw, x, y, hp: d.hp, maxHp: d.hp, atk: d.atk, armor: d.armor, speed: d.speed || 100, face: side === 'a' ? 1 : -1,
+        const e = { d, k, a, side, c, body, img, pose, bar, aura, bw, x, y, hp: d.hp, maxHp: d.hp, atk: d.atk, armor: d.armor, speed: d.speed || 100, face: side === 'a' ? 1 : -1,
           state: 'idle', cd: rnd(300, 900), ranged: side === 'a' ? RANGED_HERO.has(d.role) : !!d.ranged, boss: !!d.boss, walkT: 0, wf: 0, kb: 0, dead: false, dustT: 0, energy: 0 };
         e.range = e.ranged ? (narrow ? W * .45 : W * .3) : bw * .86;
         e.flipFor = f => side === 'a' ? f < 0 : f > 0;
@@ -121,10 +121,10 @@
       }
       function setFlip(e) { const fl = e.flipFor(e.face); e.img.setFlipX(fl); if (e.pose.visible) e.pose.setFlipX(fl); e.fl = fl; }
       function setPose(e, p) {
-        const m = p && POSES[e.k] && POSES[e.k][p];
-        if (!m || !S.textures.exists(`pose_${e.k}_${p}`)) { e.pose.setVisible(false); e.img.setVisible(true); e.posed = null; return; }
+        const m = p && POSES[e.a] && POSES[e.a][p];
+        if (!m || !S.textures.exists(`pose_${e.a}_${p}`)) { e.pose.setVisible(false); e.img.setVisible(true); e.posed = null; return; }
         const bw = e.bw, L = e.fl ? 100 - m.l - m.w : m.l;
-        e.pose.setTexture(`pose_${e.k}_${p}`).setFlipX(e.fl).setPosition(-bw / 2 + bw * L / 100, -bw + bw * m.t / 100).setDisplaySize(bw * m.w / 100, bw * m.h / 100).setVisible(true);
+        e.pose.setTexture(`pose_${e.a}_${p}`).setFlipX(e.fl).setPosition(-bw / 2 + bw * L / 100, -bw + bw * m.t / 100).setDisplaySize(bw * m.w / 100, bw * m.h / 100).setVisible(true);
         e.img.setVisible(false); e.posed = p;
       }
       function drawBar(e) {

@@ -67,13 +67,14 @@
     paint('vign', 256, 256, (x, w) => radial(x, w, [[0, 'rgba(0,0,0,0)'], [.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.85)']]));
   }
 
+  let SKCH = 1; const ak = k => window.RovSkin ? RovSkin.key(k, SKCH) : k; // art key: the chapter's costume when there is one
   function loadArt(units, bgName) {
     const L = S.load; let n = 0;
     const add = (key, url) => { if (!S.textures.exists(key)) { L.image(key, url); n++; } };
     add(bgName, `/art/${bgName}.jpg`);
     for (const u of units) {
-      add('cut_' + u.key, `/art/cut/${artName(u.key)}.webp`);
-      const P = POSES && POSES[u.key]; if (P) for (const p of Object.keys(P)) add(`pose_${u.key}_${p}`, `/art/pose/${u.key}_${p}.webp`);
+      const a = ak(u.key); add('cut_' + a, `/art/cut/${artName(a)}.webp`);
+      const P = POSES && POSES[a]; if (P) for (const p of Object.keys(P)) add(`pose_${a}_${p}`, `/art/pose/${a}_${p}.webp`);
     }
     if (!n) return Promise.resolve();
     return new Promise(r => { L.once('complete', r); L.start(); });
@@ -95,7 +96,7 @@
     // clean the field from the last battle
     S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true); S.input.removeAllListeners();
     const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
-    const k = ((start.stage.chapter || 1) - 1) % 6;
+    const k = ((start.stage.chapter || 1) - 1) % 6; SKCH = start.stage.chapter || 1;
     // boss stages use a stormier, more dramatic version of the chapter's battlefield
     const bossFight = st.units.some(u => u.boss), bgKey = 'bg' + (k + 1) + (bossFight ? 'b' : '');
     await loadArt(st.units, bgKey);
@@ -185,7 +186,7 @@
     // ---------- fighters: a rig of legs + torso (pivoting at the waist) + painted pose frames ----------
     const F = {};
     for (const u of st.units) {
-      const tex = S.textures.exists('cut_' + u.key) ? 'cut_' + u.key : 'dot';
+      const tex = S.textures.exists('cut_' + ak(u.key)) ? 'cut_' + ak(u.key) : 'dot';
       const src = S.textures.get(tex).getSourceImage(), TW = src.width, TH = src.height;
       const depthK = .82 + .23 * Math.max(0, Math.min(1, (u._y - GROUND[0]) / (GROUND[1] - GROUND[0]))); // nearer = bigger
       const bw = W * (narrow ? .26 : .17) * depthK * (A.SIZE[u.key] || 1) * (u.boss ? 1.4 : u.role === 'titan' ? 1.35 : 1), sc = bw / TW;
@@ -221,7 +222,7 @@
 
     // ---------- HUD (page elements, same as before) ----------
     $('#hud').innerHTML = st.units.filter(u => u.side === 'a').map(u => `<button class="pt" id="p_${u.id}" data-id="${u.id}" style="--c:${u.color}">
-      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(u.key)}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="pen"><b></b></span><span class="go">TAP!</span></button>`).join('');
+      <span class="ring"><span class="face">${A.face && A.face(u.key) ? `<img class="art" src="${A.face(ak(u.key))}" alt="">` : A.sprite(u)}</span></span><span class="pn">${u.name.split(' ')[0]}</span><span class="php"><b></b></span><span class="pen"><b></b></span><span class="go">TAP!</span></button>`).join('');
     document.querySelectorAll('.pt').forEach(p => p.onclick = () => tap(p.dataset.id));
     function tap(id) {
       const u = U[id];
@@ -373,17 +374,17 @@
     }
 
     // ---------- poses ----------
-    const hasPose = (id, p) => !!(POSES[U[id].key] && POSES[U[id].key][p] && S.textures.exists(`pose_${U[id].key}_${p}`));
+    const hasPose = (id, p) => !!(POSES[ak(U[id].key)] && POSES[ak(U[id].key)][p] && S.textures.exists(`pose_${ak(U[id].key)}_${p}`));
     function setPose(id, p) {
-      const f = F[id], m = p && hasPose(id, p) && POSES[U[id].key][p];
+      const f = F[id], m = p && hasPose(id, p) && POSES[ak(U[id].key)][p];
       if (!m) { f.pose.setVisible(false); if (f.rope) f.rope.setVisible(true); else { f.legs.setVisible(true); f.torso.setVisible(true); } f.posed = null; return; }
       // pose boxes are in % of the original painting's box (not always square)
       const bx = f.TW * f.sc, by = f.TH * f.sc, L = f.flip ? 100 - m.l - m.w : m.l;
-      f.pose.setTexture(`pose_${U[id].key}_${p}`).setFlipX(f.flip).setPosition(-bx / 2 + bx * L / 100, -by + by * m.t / 100).setDisplaySize(bx * m.w / 100, by * m.h / 100).setVisible(true);
+      f.pose.setTexture(`pose_${ak(U[id].key)}_${p}`).setFlipX(f.flip).setPosition(-bx / 2 + bx * L / 100, -by + by * m.t / 100).setDisplaySize(bx * m.w / 100, by * m.h / 100).setVisible(true);
       f.legs.setVisible(false); f.torso.setVisible(false); if (f.rope) f.rope.setVisible(false); f.posed = p;
     }
     async function posed(id, list) { // list: [[pose, ms], ...]; ends back on the normal picture
-      if (skip || !POSES[U[id].key]) return;
+      if (skip || !POSES[ak(U[id].key)]) return;
       for (const [p, ms] of list) { if (hasPose(id, p)) setPose(id, p); await sleep(ms); }
       if (U[id].hp > 0 && !F[id].walking) setPose(id, null);
     }
@@ -518,7 +519,7 @@
     function trail(id, ms) { // speed afterimages in the hero's colour while dashing in
       const f = F[id], n = Math.max(3, Math.round(ms / 70));
       for (let i = 0; i < n; i++) S.time.delayedCall(i * ms / n / speed, () => {
-        const key = f.posed && S.textures.exists('pose_' + U[id].key + '_' + f.posed) ? null : 'cut_' + U[id].key; if (!key || !S.textures.exists(key)) return;
+        const key = f.posed && S.textures.exists('pose_' + ak(U[id].key) + '_' + f.posed) ? null : 'cut_' + ak(U[id].key); if (!key || !S.textures.exists(key)) return;
         const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip).setTintFill(col(U[id].color)).setAlpha(.35).setBlendMode('ADD').setDepth(f.c.depth - 1);
         tw(g, { alpha: 0, x: g.x - f.dir * f.bw * .12 }, 260).then(() => g.destroy());
       });
@@ -543,7 +544,7 @@
     function ghosts(id, ms) {
       if (skip) return; const f = F[id];
       for (let i = 0; i < 5; i++) S.time.delayedCall(i * ms / 5 / speed, () => {
-        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, 'cut_' + U[id].key).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip)
+        const g = S.add.image(f.c.x + f.b.x, f.c.y + f.b.y, 'cut_' + ak(U[id].key)).setOrigin(.5, 1).setScale(f.sc).setFlipX(f.flip)
           .setTintFill(0x9a70ff).setAlpha(.5).setBlendMode('ADD').setDepth(f.c.depth - 1);
         tw(g, { alpha: 0 }, 360).then(() => g.destroy());
       });
@@ -686,7 +687,7 @@
       if (skip) return Promise.resolve();
       SX().super();
       if (A.has && A.has(u.key)) {
-        const c = spawn('cutin ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="cbg"></span><span class="cart">${A.art(u.key)}</span><span class="ctxt"><small>${u.name}</small><b>${name}</b></span>`);
+        const c = spawn('cutin ' + (u.side === 'a' ? 'l' : 'r'), 0, 0, `<span class="cbg"></span><span class="cart">${A.art(ak(u.key))}</span><span class="ctxt"><small>${u.name}</small><b>${name}</b></span>`);
         c.style.setProperty('--c', u.color);
         const dx = u.side === 'a' ? -1 : 1;
         anim(c.querySelector('.cart'), [{ transform: `translateX(${dx * 60}%) scale(.9)`, opacity: 0 }, { transform: 'translateX(0) scale(1)', opacity: 1, offset: .2 }, { transform: `translateX(${-dx * 6}%) scale(1.04)`, opacity: 1, offset: .8 }, { transform: `translateX(${-dx * 40}%) scale(1.06)`, opacity: 0 }], 1150);
@@ -739,7 +740,7 @@
     }
     function unglow(id) { const f = F[id]; if (f.fx) { [f.torso, f.legs, f.pose].forEach(i => { try { i.preFX.clear(); } catch {} }); f.fx = null; } }
 
-    const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
+    const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', kira: 'ice', amun: 'sand', thalos: 'lightning', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
     async function meteor(t, color = '#ff7a2a') {
       if (skip) return; const b = pos(t.id), C = col(color);
       const m = S.add.container(b.x - 260 * K, -60 * K, [S.add.image(0, 0, 'dot').setTint(C).setBlendMode('ADD').setScale(2.2 * K), S.add.image(0, 0, 'core').setScale(1.1 * K).setBlendMode('ADD')]).setDepth(9300);
@@ -765,7 +766,7 @@
       burst(b.x, b.y - F[t.id].bw * .3, { tex: 'shard', n: 10, tint: 0xd8f4ff, sp: [120, 300], life: [300, 600], size: .4, rot: true, blend: 'NORMAL', grav: 500 });
       Promise.all(spikes.map(s => tw(s, { alpha: 0 }, 400))).then(() => spikes.forEach(s => s.destroy()));
     }
-    const MELEE = { kesh: 'spin', sable: 'dash', goran: 'leap', bram: 'bash', tor: 'bash', arkos: 'bash', troll: 'leap', wolf: 'dash' };
+    const MELEE = { kesh: 'spin', sable: 'dash', goran: 'leap', bram: 'bash', tor: 'bash', arkos: 'bash', bjorn: 'bash', zahra: 'dash', thalos: 'leap', troll: 'leap', wolf: 'dash' };
 
     async function playSkill(ev) {
       const u = U[ev.src], kind = FX_KIND[u.key] || ev.kind;
@@ -993,7 +994,7 @@
       const mvp = mine.reduce((a, b) => ((dealt[b.id] || 0) + (healed[b.id] || 0) > (dealt[a.id] || 0) + (healed[a.id] || 0) ? b : a));
       const sb = spawn('scoreboard', stageRect().width / 2, stageRect().height / 2, `<h4>Battle stats</h4>` + mine.map(u => {
         const d = dealt[u.id] || 0, hl = healed[u.id] || 0;
-        return `<div class="sbr${u === mvp ? ' mvp' : ''}${u.hp <= 0 ? ' ko' : ''}"><img src="${A.face(u.key)}" alt=""><span class="nm">${u.name.split(' ')[0]}${u === mvp ? ' <i>MVP</i>' : ''}</span>
+        return `<div class="sbr${u === mvp ? ' mvp' : ''}${u.hp <= 0 ? ' ko' : ''}"><img src="${A.face(ak(u.key))}" alt=""><span class="nm">${u.name.split(' ')[0]}${u === mvp ? ' <i>MVP</i>' : ''}</span>
           <span class="bars"><i class="d" style="--w:${100 * d / top}%"></i>${hl ? `<i class="h" style="--w:${100 * hl / top}%"></i>` : ''}</span><span class="v">${d.toLocaleString()}${hl ? `<em>+${hl.toLocaleString()}</em>` : ''}</span></div>`; }).join(''));
       await anim(sb, [{ opacity: 0, transform: 'translate(-50%,-46%) scale(.95)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], 260, { fill: 'forwards' });
       await new Promise(r => { const tt = setTimeout(r, skip ? 1200 : 2600); sb.onclick = () => { clearTimeout(tt); r(); }; });

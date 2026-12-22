@@ -265,7 +265,7 @@ async function playBattleDom(start) {
   }
 
   // ---------- skill effects ----------
-  const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
+  const FX_KIND = { lyra: 'meteor', imp: 'fireball', drake: 'breath', goran: 'lightning', mirelle: 'ice', kesh: 'sand', zephra: 'arrowrain', kira: 'ice', amun: 'sand', thalos: 'lightning', fen: 'bigarrow', sable: 'shadowstep', wraith: 'shadowstep', troll: 'quake', goblin: 'lunge', wolf: 'lunge' };
   async function meteor(t, color = '#ff7a2a') {
     if (skip) return; const b = pos(t.id), m = spawn('meteor', b.x - 140, -60); m.style.setProperty('--c', color);
     await anim(m, [{ left: b.x - 160 + 'px', top: '-60px' }, { left: b.x + 'px', top: b.y + 'px' }], 420, { easing: 'ease-in' });

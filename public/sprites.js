@@ -1,3 +1,13 @@
+// Chapter costumes (like Hero Wars skins): in chapters 4-6 heroes wear a frost / desert / sea outfit when one is painted.
+window.RovSkin = (() => {
+  const THEMES = [null, null, null, 'frost', 'desert', 'sea'];
+  const HAS = new Set(window.ROV_SKINS || []);
+  return {
+    theme: ch => THEMES[((ch || 1) - 1) % 6],
+    key(k, ch) { const t = THEMES[((ch || 1) - 1) % 6]; return t && HAS.has(k + '-' + t) ? k + '-' + t : k; },
+    base: k => String(k).split('-')[0], list: () => [...HAS],
+  };
+})();
 // Hand-drawn SVG fighters and battle backgrounds (no image files).
 // Every sprite faces right in a 120x140 box; enemies are mirrored by the battle view.
 (function () {
@@ -138,12 +148,12 @@
   function glowDef() { return `<filter id="glow${uid}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`; }
 
   // Painted art (made on RunPod) for every hero and monster; falls back to the SVG drawings.
-  const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris',
+  const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris','kira','bjorn','zahra','amun','marina','thalos',
     'drake','goblin','imp','shaman','skeleton','troll','wolf','wraith','yeti','scorpion','naga','kraken']);
-  const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris']);
-  const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
-  function art(key) { return ART.has(key) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
-  function face(key) { return ART.has(key) ? `/art/face/${artName(key)}.jpg` : ''; }
+  const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris','kira','bjorn','zahra','amun','marina','thalos']);
+  const artName = k => (HEROKEYS.has(String(k).split('-')[0]) ? 'hero_' : 'enemy_') + k;
+  function art(key) { return ART.has(String(key).split('-')[0]) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
+  function face(key) { return ART.has(String(key).split('-')[0]) ? `/art/face/${artName(key)}.jpg` : ''; }
   // Battle rig: the painted figure split into hips-down and waist-up layers so the torso can
   // breathe, wind up, swing and recoil (like Hero Wars' skeletal animation, from one painting).
   function rig(key) {

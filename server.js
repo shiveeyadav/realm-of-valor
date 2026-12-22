@@ -622,6 +622,13 @@ app.post('/api/arena/start', auth, (req, res) => {
 // Pets, Shop, Airship expeditions and Grand Arena live in game/extras.js
 const EX = { app, auth, db, save, publicState, pending, buildUnits, simulate, heroStats, power, HEROES, TITANS, PG, today, now, track, syncEnergy, BOT_NAMES };
 require('./game/extras').install(EX);
+// Beating a new chapter's boss for the first time: that chapter's hero joins the team (like story heroes in Hero Wars)
+const CHAPTER_HERO = { 4: 'bjorn', 5: 'amun', 6: 'marina' };
+function chapterHero(p, s, rewards) {
+  const k = s.boss && !(s.chapter > 6) && CHAPTER_HERO[s.chapter]; if (!k || !HEROES[k]) return;
+  if (p.heroes[k]) { rewards.gems = (rewards.gems || 0) + 200; return; }
+  p.heroes[k] = { level: Math.max(1, Math.round(s.level * 0.8)), stars: 1 }; rewards.hero = { key: k, name: HEROES[k].name };
+}
 app.post('/api/battle/finish', auth, (req, res) => {
   const p = req.player, b = pending.get(String(req.body.battleId || ''));
   if (!b || b.user !== p.name.toLowerCase()) return res.status(400).json({ error: 'That battle has expired. Start a new one.' });
@@ -650,7 +657,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   p.battles++;
   let rewards;
   if (result.win && p.stage === b.stageIndex) {
-    p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++;
+    p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++; chapterHero(p, s, rewards);
   } else {
     rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE), gems: 0, win: false };
   }
@@ -708,7 +715,7 @@ app.post('/api/adventure/finish', auth, (req, res) => {
   track(p, 'battles'); if (win) track(p, 'wins');
   const s = stageInfo(a.stageIndex); p.battles++;
   let rewards;
-  if (win && p.stage === a.stageIndex) { p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++; }
+  if (win && p.stage === a.stageIndex) { p.wins++; rewards = { ...s.rewards, win: true, items: dropItems(p, s.boss ? 3 : 1) }; p.stage++; chapterHero(p, s, rewards); }
   else if (win) rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE), gems: 0, win: true };
   else rewards = { gold: Math.round(s.rewards.gold * LOSS_SHARE * Math.max(.3, kills / a.total)), gems: 0, win: false };
   p.gold += rewards.gold; p.gems += rewards.gems; save();

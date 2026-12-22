@@ -183,7 +183,7 @@ function showResult(j) {
 function chest(title, sub, rewards, after) {
   const line = rewardText(rewards || {});
   $('#modalCard').innerHTML = `<div class="chestwrap"><div class="rays"></div><div class="chest"><div class="lid"></div><div class="box"><i></i></div></div></div>
-    <h3 class="win">${title}</h3>${sub ? `<p>${sub}</p>` : ''}<p class="big loot">${line}</p><button class="btn gold" id="mOk">Collect</button>`;
+    <h3 class="win">${title}</h3>${sub ? `<p>${sub}</p>` : ''}<p class="big loot">${line}</p>${rewards && rewards.hero ? `<div class="newhero"><img src="${RovArt.face(rewards.hero.key)}" alt=""><span><small>A new hero joins your team!</small><b>${esc(rewards.hero.name)}</b></span></div>` : ''}<button class="btn gold" id="mOk">Collect</button>`;
   $('#modal').classList.remove('hidden');
   const c = $('#modalCard .chestwrap');
   setTimeout(() => { c.classList.add('open'); window.Sfx && Sfx.chest(); }, 650);
@@ -230,6 +230,8 @@ function heroProfile(key) {
       <div class="pf-art">${art}</div>
       <div class="pf-info"><div class="pf-rar rar-${h.rarity}">${h.rarity} · ${h.role}</div><h3>${h.name}</h3><div class="stars">${stars(h.stars)}</div>
         <div class="pf-lv">Level <b>${h.level}</b></div>
+        ${(() => { const sk = window.RovSkin ? [['frost', 4, 'Frostpeak'], ['desert', 5, 'Dunes'], ['sea', 6, 'Coral City']].filter(([t]) => RovSkin.list().includes(key + '-' + t)) : [];
+          return sk.length ? `<div class="pf-skins" aria-label="Chapter costumes"><span class="pf-sk on"><img src="${RovArt.face(key)}" alt=""><small>Classic</small></span>${sk.map(([t, ch, nm]) => `<span class="pf-sk" title="Worn in chapter ${ch}"><img src="${RovArt.face(key + '-' + t)}" alt=""><small>Ch ${ch} · ${nm}</small></span>`).join('')}</div>` : ''; })()}
         <div class="pf-stats"><span>HP<b>${fmt(h.hp)}</b></span><span>Attack<b>${fmt(h.atk)}</b></span><span>Armor<b>${h.armor}</b></span><span>Power<b>${fmt(h.power)}</b></span></div>
         <div class="skill"><b>${h.skill.name}</b> <span class="sklv">Lv ${h.skillLv}/${h.skillMax}</span> — ${h.skill.desc}
           ${h.skillLv < h.skillMax ? `<button class="btn small" id="pfSkill" ${S.gold < h.skillCost || h.level < h.skillNeeds ? 'disabled' : ''}>${h.level < h.skillNeeds ? `Needs hero Lv ${h.skillNeeds}` : `Upgrade skill · 🪙 ${fmt(h.skillCost)}`}</button>` : '<small>Max skill</small>'}</div>
