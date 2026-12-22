@@ -15,7 +15,7 @@ async function playBattleDom(start) {
   $('#stageName').textContent = start.stage.tower ? start.stage.chapterName : start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
   // ---------- formation ----------
-  const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
+  const FRONT = { tank: 0, warrior: 1, enemy: 1 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith', 'naga']);
   const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
   const SLOTS = [[38, 75], [33, 94], [25, 65], [19, 85], [9, 74]];
   const place = side => {

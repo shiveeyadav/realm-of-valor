@@ -689,7 +689,7 @@ app.post('/api/adventure/start', auth, (req, res) => {
   const plain = s.enemies.filter(k => !String(k).includes('@boss')), boss = s.enemies.find(k => String(k).includes('@boss'));
   const mk = (k, mul, isBoss) => { const key2 = String(k).split('@')[0], e = ENEMIES[key2], es = enemyStats(key2, s.level);
     const m = isBoss ? 2.4 : mul; return { key: key2, name: (isBoss ? 'Chieftain ' : '') + e.name, color: e.color, hp: Math.round(es.hp * m), atk: Math.round(es.atk * (isBoss ? 1.1 : mul)), armor: es.armor, speed: es.speed, boss: !!isBoss,
-      ranged: ['shaman', 'imp', 'wraith'].includes(key2) }; };
+      ranged: ['shaman', 'imp', 'wraith', 'naga'].includes(key2) }; };
   const waves = [0, 1, 2].map(w => (plain.length ? plain : s.enemies).map(k => mk(k, 1 + w * 0.12)));
   if (boss) waves.push([mk(boss, 1, true)]);
   const id = crypto.randomBytes(12).toString('hex'), total = waves.reduce((n, w) => n + w.length, 0);

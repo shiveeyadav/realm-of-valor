@@ -2,7 +2,7 @@
 // stands on a glowing rune with drifting sparks, and fights the air when tapped
 // (painted wind-up/strike/super frames + slashes and bursts). Used by the hero profile and summon.
 (function () {
-  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith']);
+  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith', 'yeti', 'scorpion', 'naga', 'kraken']);
   const artName = k => (MONSTERS.has(k) ? 'enemy_' : 'hero_') + k;
   const col = c => { try { return Phaser.Display.Color.HexStringToColor(c || '#ffffff').color; } catch { return 0xffffff; } };
   const LOW = matchMedia('(prefers-reduced-motion: reduce)').matches;

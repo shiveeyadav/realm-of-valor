@@ -35,6 +35,10 @@ const ENEMIES = {
   troll:    { name: 'Cave Troll',      glyph: '👹', color: '#5a6a4a', hp: 1500, atk: 95,  armor: 45, speed: 70,  skill: { name: 'Club Sweep',   type: 'aoe',        power: 1.1 } },
   wraith:   { name: 'Hollow Wraith',   glyph: '👻', color: '#9aa0c0', hp: 700,  atk: 130, armor: 20, speed: 115, skill: { name: 'Soul Drain',   type: 'snipe',      power: 2.4 } },
   drake:    { name: 'Cinder Drake',    glyph: '🐉', color: '#c05020', hp: 2600, atk: 150, armor: 50, speed: 95,  skill: { name: 'Dragon Breath', type: 'aoe',       power: 1.6 } },
+  yeti:     { name: 'Frost Yeti',      glyph: '❄️', color: '#9ad0f0', hp: 1700, atk: 105, armor: 50, speed: 72,  skill: { name: 'Avalanche',    type: 'aoe',        power: 1.15 } },
+  scorpion: { name: 'Dune Scorpion',   glyph: '🦂', color: '#d0a040', hp: 900,  atk: 120, armor: 35, speed: 110, skill: { name: 'Venom Sting',  type: 'snipe',      power: 2.2 } },
+  naga:     { name: 'Tide Naga',       glyph: '🌊', color: '#2ab0a0', hp: 650,  atk: 125, armor: 14, speed: 108, skill: { name: 'Tidal Wave',   type: 'aoe',        power: 1.25 } },
+  kraken:   { name: 'Abyss Kraken',    glyph: '🐙', color: '#7a3aa0', hp: 3000, atk: 160, armor: 55, speed: 90,  skill: { name: 'Crushing Grip', type: 'aoe',       power: 1.7 } },
 };
 
 // Campaign: chapters of stages. Each stage = enemy lineup + level multiplier.
@@ -48,6 +52,15 @@ const CHAPTERS = [
   { name: 'Hollow Crown Keep', stages: [
     ['wraith', 'skeleton', 'imp'], ['skeleton', 'wraith', 'shaman', 'imp'], ['troll', 'wraith', 'shaman'],
     ['troll', 'wraith', 'shaman', 'skeleton'], ['wraith@boss', 'troll', 'shaman'] ] },
+  { name: 'Frostpeak Summit', stages: [
+    ['wolf', 'yeti', 'wolf'], ['yeti', 'skeleton', 'shaman'], ['wraith', 'yeti', 'imp'],
+    ['yeti', 'wolf', 'yeti', 'shaman'], ['yeti@boss', 'wolf', 'shaman'] ] },
+  { name: 'Sunscorch Dunes', stages: [
+    ['scorpion', 'scorpion', 'goblin'], ['skeleton', 'scorpion', 'shaman'], ['scorpion', 'imp', 'scorpion', 'skeleton'],
+    ['troll', 'scorpion', 'wraith', 'shaman'], ['scorpion@boss', 'skeleton', 'imp'] ] },
+  { name: 'Sunken Coral City', stages: [
+    ['naga', 'naga', 'skeleton'], ['naga', 'scorpion', 'wraith'], ['naga', 'yeti', 'naga', 'shaman'],
+    ['troll', 'naga', 'wraith', 'naga'], ['kraken@boss', 'naga', 'naga'] ] },
 ];
 
 function stageInfo(index) {

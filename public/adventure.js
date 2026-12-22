@@ -12,9 +12,9 @@
   const RANGED_HERO = new Set(['archer', 'mage', 'healer', 'support']);
   // what each fighter hits with: picks the impact sound and how a clash looks
   const KIND = d => { const r = d.role, k = String(d.key || ''); if (r === 'archer') return 'arrow'; if (r === 'mage' || r === 'healer' || r === 'support') return 'magic'; if (r === 'tank' || r === 'titan') return 'blunt';
-    if (/wolf|drake/.test(k)) return 'claw'; if (/troll/.test(k)) return 'blunt'; if (/shaman|imp|wraith/.test(k)) return 'magic'; return 'blade'; };
+    if (/wolf|drake|scorpion|kraken/.test(k)) return 'claw'; if (/troll|yeti/.test(k)) return 'blunt'; if (/shaman|imp|wraith|naga/.test(k)) return 'magic'; return 'blade'; };
   const METAL = new Set(['blade', 'blunt']);
-  const SIZE = { troll: 1.3, drake: 1.35, wolf: 1.08, imp: .95, goblin: .98 };
+  const SIZE = { troll: 1.3, drake: 1.35, wolf: 1.08, imp: .95, goblin: .98, yeti: 1.3, kraken: 1.4, scorpion: 1.12 };
   const hex = c => Phaser.Display.Color.HexStringToColor(c || '#ffd24a').color;
   let POSES = null;
 
@@ -40,7 +40,7 @@
     if (!POSES) POSES = await fetch('/art/pose/poses.json').then(r => r.json()).catch(() => ({}));
     const r0 = stageEl.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r0.width * dpr), H = Math.round(r0.height * dpr);
     const narrow = r0.width < r0.height;
-    const chapter = ((start.stage.chapter || 1) - 1) % 3 + 1;
+    const chapter = ((start.stage.chapter || 1) - 1) % 6 + 1;
     $('#advName').textContent = `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName}`;
     $('#advParty').innerHTML = party.map((h, i) => `<button class="pp" data-i="${i}" aria-label="${h.name}: super attack"><img src="/art/face/${artName(h.key)}.jpg" alt=""><span class="php"><b></b></span><span class="pen"><b></b></span><small>${h.name.split(' ')[0]}</small></button>`).join('');
     let auto = localStorage.getItem('rov_advauto') === '1'; const paintAuto = () => { $('#advAuto').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#advAuto').classList.toggle('gold', auto); }; paintAuto();

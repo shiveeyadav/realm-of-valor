@@ -139,7 +139,7 @@
 
   // Painted art (made on RunPod) for every hero and monster; falls back to the SVG drawings.
   const ART = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris',
-    'drake','goblin','imp','shaman','skeleton','troll','wolf','wraith']);
+    'drake','goblin','imp','shaman','skeleton','troll','wolf','wraith','yeti','scorpion','naga','kraken']);
   const HEROKEYS = new Set(['arkos','bram','fen','goran','kesh','lyra','mirelle','oriel','sable','tor','wren','ysolde','zephra','ignar','nerith','gromm','aeris']);
   const artName = k => (HEROKEYS.has(k) ? 'hero_' : 'enemy_') + k;
   function art(key) { return ART.has(key) ? `<img class="art" src="/art/cut/${artName(key)}.webp" alt="" draggable="false">` : ''; }
@@ -156,20 +156,23 @@
     if (f) return f(u.color);
     return hero({ color: u.color, weapon: W.sword() });
   }
-  const SIZE = { troll: 1.3, drake: 1.3, wolf: 1.05, imp: .92, goblin: .95 };
+  const SIZE = { troll: 1.3, drake: 1.3, wolf: 1.05, imp: .92, goblin: .95, yeti: 1.3, kraken: 1.35, scorpion: 1.1 };
 
   // ---------- backgrounds ----------
   function scene(chapter) {
-    const k = ((chapter || 1) - 1) % 3;
+    const k = ((chapter || 1) - 1) % 6;
     // two layers drifting at different speeds give the field depth (parallax)
     return `<div class="bgart" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgfg" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgshade"></div>`;
   }
   function sceneSvg(chapter) {
-    const k = ((chapter || 1) - 1) % 3;
+    const k = ((chapter || 1) - 1) % 6;
     const P = [
       { sky: ['#7ec8f0', '#cfeaf7'], sun: '#fff6c8', far: '#7fa6b8', mid: '#4e8a5a', near: '#3a6e40', ground: ['#7aa84a', '#4d7a32'], trees: '#2f5a2e', deco: 'trees' },
       { sky: ['#3a1424', '#c0542a'], sun: '#ffb04a', far: '#5a2a30', mid: '#4a2420', near: '#2e1612', ground: ['#6a3a24', '#3a1e14'], trees: '#1e0e0a', deco: 'rocks' },
       { sky: ['#0e1030', '#3a2a6a'], sun: '#e8ecff', far: '#2a2a5a', mid: '#22224a', near: '#181838', ground: ['#3a3a5a', '#22223a'], trees: '#12122a', deco: 'ruins' },
+      { sky: ['#9cc8ea', '#e8f4fc'], sun: '#ffffff', far: '#c8dcec', mid: '#a8c4da', near: '#86a8c4', ground: ['#f2f8fc', '#c8dcea'], trees: '#3a5a6a', deco: 'trees' },
+      { sky: ['#f0b050', '#fce6a8'], sun: '#fff4c8', far: '#d8a060', mid: '#c88a48', near: '#b07438', ground: ['#e8c47a', '#c89a50'], trees: '#7a5a2a', deco: 'rocks' },
+      { sky: ['#0a3a6a', '#2a8ab8'], sun: '#bff4ff', far: '#1a5a80', mid: '#14486a', near: '#0e3854', ground: ['#c8b88a', '#8a7a58'], trees: '#1a6a6a', deco: 'ruins' },
     ][k];
     const hills = (y, amp, col, seed) => {
       let d = `M0 600 L0 ${y}`;

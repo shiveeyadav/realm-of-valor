@@ -4,7 +4,7 @@
 // - the lead hero as a breathing figure that walks along the trail to the next stage after a win
 // - a pulsing beacon and light shaft on the stage you can fight, a red glow on the boss
 (function () {
-  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith']);
+  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith', 'yeti', 'scorpion', 'naga', 'kraken']);
   const artName = k => (MONSTERS.has(k) ? 'enemy_' : 'hero_') + k;
   const col = c => { try { return Phaser.Display.Color.HexStringToColor(c || '#ffffff').color; } catch { return 0xffffff; } };
   const LOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,7 +34,7 @@
     if (cur && cur.sig === sig && cur.w === Math.round(r.width) && cur.game.canvas) { el.appendChild(cur.game.canvas); return; }
     if (cur) { try { cur.game.destroy(true); } catch {} cur = null; }
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr), K = H / 300;
-    const k = ((o.chapter || 1) - 1) % 3, P = o.pts.map(([x, y]) => [x / 100 * W, y / 100 * H]);
+    const k = ((o.chapter || 1) - 1) % 6, P = o.pts.map(([x, y]) => [x / 100 * W, y / 100 * H]);
     // remember the stage we last showed so the hero can walk to the new one after a win
     const last = +(localStorage.getItem('rov_mapstage_' + o.chapter) || o.stage); localStorage.setItem('rov_mapstage_' + o.chapter, o.stage);
     class MapScene extends Phaser.Scene {
@@ -47,13 +47,13 @@
         if (!LOW) for (let i = 0; i < 4; i++) {
           const y = H * (.12 + i * .2), s = (1.1 + Math.random() * .8) * K, sp = 26000 + Math.random() * 18000, x0 = -W * .3 - i * W * .25;
           const sh = S.add.image(x0, y + H * .22, 'cloud').setTint(0x000000).setAlpha(.16).setScale(s * 1.1, s * .6);
-          const cl = S.add.image(x0, y, 'cloud').setAlpha(k === 2 ? .25 : .5).setScale(s, s * .7).setTint([0xffffff, 0xffd8c0, 0xb8c0ff][k]);
+          const cl = S.add.image(x0, y, 'cloud').setAlpha(k === 2 || k === 5 ? .2 : .5).setScale(s, s * .7).setTint([0xffffff, 0xffd8c0, 0xb8c0ff, 0xf4f8ff, 0xfff0d0, 0x9ad8f0][k]);
           S.tweens.add({ targets: [sh, cl], x: W * 1.3, duration: sp, repeat: -1, delay: -i * sp / 4, onRepeat: () => { } });
         }
         // weather
         if (!LOW) {
-          const amb = [[0xfff3b0, 0xd8ff9a], [0xffb04a, 0xff6a2a], [0xbfd0ff, 0xffffff]][k];
-          S.add.particles(0, 0, 'dot', { x: { min: 0, max: W }, y: { min: H * .1, max: H }, speedY: { min: (k === 1 ? -40 : -12) * K, max: (k === 1 ? -80 : -24) * K }, speedX: { min: -10 * K, max: 10 * K },
+          const amb = [[0xfff3b0, 0xd8ff9a], [0xffb04a, 0xff6a2a], [0xbfd0ff, 0xffffff], [0xffffff, 0xe8f4ff], [0xffe0a0, 0xf0c070], [0xbff4ff, 0xffffff]][k];
+          S.add.particles(0, 0, 'dot', { x: { min: 0, max: W }, y: { min: H * .1, max: H }, speedY: { min: (k === 1 ? -40 : k === 3 ? 30 : -12) * K, max: (k === 1 ? -80 : k === 3 ? 60 : -24) * K }, speedX: { min: -10 * K, max: 10 * K },
             lifespan: 5000, scale: { start: .1 * K, end: 0 }, alpha: { start: .9, end: 0 }, tint: amb, blendMode: 'ADD', frequency: 160 }).fastForward(5000);
           // a flock of birds (bats in the ruins) crossing now and then
           const flock = () => {

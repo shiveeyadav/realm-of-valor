@@ -121,7 +121,7 @@ function campaign() {
 var MAP_PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
 function chapterMap(n) {
   const PTS = MAP_PTS;
-  const bg = `/art/bg${((n.chapter - 1) % 3) + 1}.jpg`;
+  const bg = `/art/bg${((n.chapter - 1) % 6) + 1}.jpg`;
   const path = PTS.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
   const done = PTS.slice(0, n.stage - 1).map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ') + (n.stage > 1 ? ` L${PTS[n.stage - 1][0]} ${PTS[n.stage - 1][1]}` : '');
   const nodes = PTS.map((p, i) => {

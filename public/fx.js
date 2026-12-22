@@ -118,11 +118,14 @@
     { color: '#d8ffb0', type: 'glow', size: 4, every: 260, fall: false },  // forest: fireflies
     { color: '#ff9a3a', type: 'glow', size: 4, every: 160, fall: false },  // volcano: embers
     { color: '#b8c8ff', type: 'glow', size: 3, every: 220, fall: true },   // ruins: snow motes
+    { color: '#ffffff', type: 'glow', size: 4, every: 110, fall: true },   // frostpeak: snowfall
+    { color: '#ffd98a', type: 'glow', size: 3, every: 150, fall: false },  // dunes: blowing sand
+    { color: '#9af0ff', type: 'glow', size: 5, every: 180, fall: false },  // coral city: bubbles
   ];
   function ambient(chapter) {
     if (reduce) return;
     if (chapter == null) { amb = null; return; }
-    const A = AMB[(chapter - 1) % 3];
+    const A = AMB[(chapter - 1) % 6];
     amb = { every: A.every, spawn(W, H) {
       add({ type: A.type, x: rand(0, W), y: A.fall ? rand(-10, H * .3) : rand(H * .45, H), vx: rand(-.4, .4), vy: A.fall ? rand(.3, .8) : rand(-.7, -.25), g: 0, drag: 1, size: rand(.6, 1.3) * A.size, life: rand(2500, 4500), born: performance.now(), rgb: hex(A.color), rot: 0, spin: 0, fade: 'in-out' });
     } };

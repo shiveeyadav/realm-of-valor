@@ -9,7 +9,7 @@
 // Uses globals from app.js: $, toast, speed, skip, auto, wait.
 (function () {
   let game = null, S = null;
-  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith']);
+  const MONSTERS = new Set(['drake', 'goblin', 'imp', 'shaman', 'skeleton', 'troll', 'wolf', 'wraith', 'yeti', 'scorpion', 'naga', 'kraken']);
   const artName = k => (MONSTERS.has(k) ? 'enemy_' : 'hero_') + k;
   const SX = () => (window.Sfx && !skip ? Sfx : { hit() {}, crit() {}, super() {}, heal() {}, death() {}, win() {}, lose() {}, shoot() {}, coin() {} });
   const col = c => { try { return Phaser.Display.Color.HexStringToColor(c || '#ffffff').color; } catch { return 0xffffff; } };
@@ -95,7 +95,7 @@
     // clean the field from the last battle
     S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true); S.input.removeAllListeners();
     const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
-    const k = ((start.stage.chapter || 1) - 1) % 3;
+    const k = ((start.stage.chapter || 1) - 1) % 6;
     // boss stages use a stormier, more dramatic version of the chapter's battlefield
     const bossFight = st.units.some(u => u.boss), bgKey = 'bg' + (k + 1) + (bossFight ? 'b' : '');
     await loadArt(st.units, bgKey);
@@ -135,7 +135,7 @@
     if (!LOW) {
       // light shafts through the trees (meadow) or moonbeams (ruins); a lava glow in the badlands
       if (k !== 1) for (let i = 0; i < 4; i++) {
-        const ray = S.add.image(W * (.3 + i * .14), -H * .05, 'beam').setOrigin(.5, 0).setTint(k ? 0xb8c8ff : 0xfff2c8).setBlendMode('ADD')
+        const ray = S.add.image(W * (.3 + i * .14), -H * .05, 'beam').setOrigin(.5, 0).setTint([0xfff2c8, 0, 0xb8c8ff, 0xd8ecff, 0xffe2a0, 0x9ae8ff][k]).setBlendMode('ADD')
           .setDisplaySize(W * (.06 + Math.random() * .05), H * 1.1).setAngle(18 + i * 4).setAlpha(.06 + Math.random() * .05).setDepth(-60).setScrollFactor(.7);
         S.tweens.add({ targets: ray, alpha: ray.alpha * 2.2, angle: ray.angle - 4, duration: 5000 + i * 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       } else {
@@ -143,19 +143,22 @@
         S.tweens.add({ targets: glow, alpha: .3, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       }
       // low fog drifting across the battlefield, one band in front of the fighters for depth
-      const fogTint = [0xffffff, 0xd8a070, 0xa8a0ff][k];
+      const fogTint = [0xffffff, 0xd8a070, 0xa8a0ff, 0xf0f6ff, 0xe8c890, 0x70c8e0][k];
       [[.62, -40, .22], [.78, -40, .16], [.97, 9580, .1]].forEach(([y, d, a], i) => {
         const fg = S.add.image(W * (i % 2 ? .7 : .3), H * y, 'smoke').setTint(fogTint).setDisplaySize(W * 1.1, H * .22).setAlpha(a).setDepth(d);
         S.tweens.add({ targets: fg, x: fg.x + (i % 2 ? -1 : 1) * W * .25, duration: 16000 + i * 4000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       });
     }
-    const tintBy = [0xfff4dc, 0xffd0b0, 0xc8d0ff][k];
+    const tintBy = [0xfff4dc, 0xffd0b0, 0xc8d0ff, 0xe8f0ff, 0xffe6c0, 0xc0e8ff][k];
     // drifting air: pollen in the meadow, embers in the badlands, moonlit motes in the ruins
     if (!LOW) {
       const amb = [
         { tint: [0xfff3b0, 0xd8ff9a], speedY: { min: -12, max: -30 }, speedX: { min: -14, max: 14 }, scale: { start: .12, end: .04 }, alpha: { start: .9, end: 0 }, lifespan: 7000, frequency: 260 },
         { tint: [0xffb04a, 0xff6a2a, 0xffe08a], speedY: { min: -40, max: -90 }, speedX: { min: -20, max: 20 }, scale: { start: .14, end: 0 }, alpha: { start: 1, end: 0 }, lifespan: 4500, frequency: 120 },
         { tint: [0xbfd0ff, 0xffffff], speedY: { min: -6, max: -18 }, speedX: { min: -10, max: 10 }, scale: { start: .1, end: .03 }, alpha: { start: .8, end: 0 }, lifespan: 8000, frequency: 300 },
+        { tint: [0xffffff, 0xe0f0ff], speedY: { min: 30, max: 60 }, speedX: { min: -30, max: -8 }, scale: { start: .12, end: .06 }, alpha: { start: .95, end: 0 }, lifespan: 7000, frequency: 70 },
+        { tint: [0xffe0a0, 0xf0c070], speedY: { min: -4, max: 6 }, speedX: { min: -90, max: -40 }, scale: { start: .08, end: .02 }, alpha: { start: .7, end: 0 }, lifespan: 5000, frequency: 90 },
+        { tint: [0xbff4ff, 0xffffff], speedY: { min: -30, max: -60 }, speedX: { min: -6, max: 6 }, scale: { start: .06, end: .14 }, alpha: { start: .8, end: 0 }, lifespan: 6000, frequency: 200 },
       ][k];
       const e = S.add.particles(0, 0, 'dot', { ...amb, x: { min: 0, max: W }, y: { min: H * .25, max: H * 1.05 }, blendMode: 'ADD',
         speedY: { min: amb.speedY.min * K, max: amb.speedY.max * K }, speedX: { min: amb.speedX.min * K, max: amb.speedX.max * K },
@@ -168,7 +171,7 @@
     vign.setScrollFactor(0); dimR.setScrollFactor(0);
 
     // ---------- formation ----------
-    const FRONT = { tank: 0, warrior: 1, enemy: 1, titan: 0 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith']);
+    const FRONT = { tank: 0, warrior: 1, enemy: 1, titan: 0 }, RANGED_ENEMY = new Set(['shaman', 'imp', 'wraith', 'naga']);
     const isRanged = u => u.side === 'a' ? !(u.role in FRONT) : RANGED_ENEMY.has(u.key);
     // Hero Wars style: the team stands as a loose group on the arena floor, two staggered rows, front fighters nearest the middle
     const SLOTS = narrow ? [[41, 60], [32, 71], [28, 51], [20, 63], [17, 49]] : [[43, 65], [33, 80], [31, 56], [20, 72], [14, 58]];
