@@ -8,7 +8,7 @@ with sync_playwright() as p:
         ctx=br.new_context(viewport=vp,is_mobile=mob,has_touch=mob); pg=ctx.new_page(); errs=[]
         pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
-        pg.goto(U); pg.fill('#u','x'+tag+str(random.randint(100,999))); pg.fill('#p','uitest1'); pg.click('button[data-mode=register]'); pg.wait_for_selector('#mOk'); pg.click('#mOk')
+        pg.goto(U); pg.fill('#u','x'+tag+str(random.randint(100,999))); pg.fill('#p','uitest1'); pg.fill('#em','u'+str(__import__('random').randint(1,10**9))+'@t.io'); pg.click('button[data-mode=register]'); pg.wait_for_selector('#mOk'); pg.click('#mOk')
         pg.click('nav [data-tab=tower]'); pg.wait_for_selector('[data-mode2=pets]'); pg.click('[data-mode2=pets]'); pg.wait_for_selector('.pet')
         ok(pg.locator('.pet').count()==6,tag+' pets page: 6 pets')
         pg.click('[data-egg="1"]'); pg.wait_for_selector('.hatch'); ok('Hatched' in pg.inner_text('#modalCard'),tag+' free egg hatches'); pg.screenshot(path=f'/tmp/x_{tag}_egg.png'); pg.click('#mOk')

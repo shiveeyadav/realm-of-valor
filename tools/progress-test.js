@@ -4,7 +4,7 @@ const mk=T=>async(p,b)=>{const r=await fetch(B+p,{method:b===undefined?'GET':'PO
 let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS ':'FAIL ')+n+(i?' — '+i:''))};
 (async()=>{
  const n1='gr'+Date.now()%1e5, n2='gs'+Date.now()%1e5;
- let call=mk((await mk()('register',{username:n1,password:'gear12345'})).j.token); const call2=mk((await mk()('register',{username:n2,password:'gear12345'})).j.token);
+ let call=mk((await mk()('register',{username:n1,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'gear12345'})).j.token); const call2=mk((await mk()('register',{username:n2,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'gear12345'})).j.token);
  await call('promo',{code:'WELCOME'}); await call('promo',{code:'HEROWEEK'});
  let r=await call('me'); const S=r.j.state, hero=S.team[0]; ok('state has items/ranks',S.items&&S.ranks.length===6&&S.heroes[0].rank===0);
  r=await call('gear/equip',{key:hero,slot:'blade'}); ok('equip without items blocked',r.s===400,r.j.error);
@@ -30,7 +30,7 @@ let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS '
 })();
 // titans
 (async()=>{ await new Promise(r=>setTimeout(r,4000));
- const call=mk((await mk()('register',{username:'ti'+Date.now()%1e5,password:'titan12345'})).j.token);
+ const call=mk((await mk()('register',{username:'ti'+Date.now()%1e5,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'titan12345'})).j.token);
  let r=await call('titans'); ok('titans view',r.j.titans.length===4&&r.j.freeTitan);
  r=await call('valley/start',{}); ok('valley needs titan',r.s===400);
  r=await call('titans/unlock',{key:'gromm'}); ok('free titan',r.s===200);

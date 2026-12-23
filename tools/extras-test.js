@@ -3,8 +3,8 @@ const B='http://localhost:3933/api/'; const out=[];
 const call=async(p,b,tok)=>{const r=await fetch(B+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b===undefined?undefined:JSON.stringify(b)});let j=null;try{j=await r.json()}catch(e){};return {s:r.status,j}};
 const ok=(n,c,i='')=>out.push((c?'PASS ':'FAIL ')+n+(i?' — '+i:''));
 (async()=>{
-  const u='px'+Math.floor(Math.random()*1e5), reg=await call('register',{username:u,password:'secret123'}); const T=reg.j.token;
-  const u2='qx'+Math.floor(Math.random()*1e5), T2=(await call('register',{username:u2,password:'secret123'})).j.token;
+  const u='px'+Math.floor(Math.random()*1e5), reg=await call('register',{username:u,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'secret123'}); const T=reg.j.token;
+  const u2='qx'+Math.floor(Math.random()*1e5), T2=(await call('register',{username:u2,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'secret123'})).j.token;
   // ---- pets
   let P=(await call('pets',undefined,T)).j; ok('pets list',P.pets.length===6&&P.freeEggReady);
   let e=(await call('pets/egg',{count:1},T)).j; const k=Object.keys(e.got)[0]; ok('first free egg hatches a whole pet',e.got[k]===10,JSON.stringify(e.got));

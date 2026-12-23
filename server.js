@@ -234,6 +234,32 @@ function auth(req, res, next) {
   next();
 }
 
+// ---------- account e-mail and forgot password (Resend) ----------
+const RESEND = process.env.RESEND_API_KEY || '', MAIL_FROM = process.env.MAIL_FROM || 'Realm of Valor <onboarding@resend.dev>', PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]{2,}$/, resetHits = new Map();
+async function sendMail(to, subject, html) { if (!RESEND || !to) return false; try { const r = await fetch(process.env.RESEND_API || 'https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + RESEND, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html }), signal: AbortSignal.timeout(10000) }); return r.ok; } catch (_) { return false; } }
+const byLogin = who => { who = String(who || '').trim().toLowerCase(); return db.users[who] ? who : Object.keys(db.users).find(k => db.users[k].email && db.users[k].email === who); };
+app.post('/api/forgot', (req, res) => {
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0] || 'x', a = (resetHits.get(ip) || []).filter(t => Date.now() - t < 36e5); if (a.length >= 5) return res.status(429).json({ error: 'Too many tries. Wait an hour.' }); a.push(Date.now()); resetHits.set(ip, a);
+  const k = byLogin(req.body && req.body.who), u = k && db.users[k];
+  if (u && u.email) { const t = crypto.randomBytes(24).toString('hex'); db.resets = db.resets || {}; for (const [x, v] of Object.entries(db.resets)) if (v.user === k || Date.now() - v.at > 36e5) delete db.resets[x]; db.resets[t] = { user: k, at: Date.now() }; save();
+    const link = (PUBLIC_URL || 'https://' + req.headers.host) + '/?reset=' + t;
+    sendMail(u.email, 'Reset your Realm of Valor password', `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1b1626"><h2 style="margin:0 0 12px">Reset your password</h2><p>Someone (hopefully you) asked to reset the password of <b>${u.username}</b>. The link works for 1 hour.</p><p style="margin:24px 0"><a href="${link}" style="background:#d4a017;color:#1b1626;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700">Choose a new password</a></p><p style="color:#667;font-size:13px">If you did not ask for this, ignore this e-mail.</p></div>`); }
+  res.json({ ok: true, email: !!RESEND });
+});
+app.post('/api/reset', (req, res) => {
+  const t = String((req.body || {}).t || ''), r = (db.resets || {})[t], u = r && db.users[r.user];
+  if (!r || Date.now() - r.at > 36e5 || !u) return res.status(400).json({ error: 'This link has expired. Ask for a new one.' });
+  if (String(req.body.password || '').length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  u.pw = hashPw(String(req.body.password)); delete db.resets[t]; for (const [x, v] of Object.entries(db.sessions)) if (v === r.user) delete db.sessions[x];
+  const tok = crypto.randomBytes(24).toString('hex'); db.sessions[tok] = r.user; save(); res.json({ token: tok, state: publicState(u.player) });
+});
+app.post('/api/account/email', auth, (req, res) => {
+  const em = String((req.body || {}).email || '').trim().toLowerCase(); if (!EMAIL_RE.test(em)) return res.status(400).json({ error: 'That e-mail does not look right.' });
+  if (Object.entries(db.users).some(([k, x]) => x.email === em && x !== req.user)) return res.status(409).json({ error: 'That e-mail is used by another account.' });
+  req.user.email = em; save(); res.json({ ok: true });
+});
+
 app.post('/api/register', (req, res) => {
   const { username, password } = req.body || {};
   const u = String(username || '').trim();
@@ -241,9 +267,11 @@ app.post('/api/register', (req, res) => {
   if (String(password || '').length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   const k = u.toLowerCase();
   if (db.users[k]) return res.status(409).json({ error: 'That username is taken.' });
+  const email = String(req.body.email || '').trim().toLowerCase(); if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Add your e-mail, so you can get back in if you forget your password.' });
+  if (Object.values(db.users).some(x => x.email === email)) return res.status(409).json({ error: 'That e-mail already has an account. Log in instead.' });
   const ref = String(req.body.ref || '').trim();
   if (ref && !ownerOfCode(ref)) return res.status(400).json({ error: 'That friend code does not exist. Check it or leave it empty.' });
-  db.users[k] = { username: u, pw: hashPw(password), player: newPlayer(u) };
+  db.users[k] = { username: u, email, pw: hashPw(password), player: newPlayer(u) };
   const refUsed = ref ? !applyReferral(db.users[k].player, ref) : false;
   const tok = crypto.randomBytes(24).toString('hex');
   db.sessions[tok] = k; save();
@@ -252,7 +280,7 @@ app.post('/api/register', (req, res) => {
 
 app.post('/api/login', (req, res) => {
   const { username, password } = req.body || {};
-  const k = String(username || '').trim().toLowerCase();
+  const k = byLogin(username) || '';
   const user = db.users[k];
   if (!user || !checkPw(String(password || ''), user.pw)) return res.status(401).json({ error: 'Wrong username or password.' });
   const tok = crypto.randomBytes(24).toString('hex');
@@ -260,7 +288,7 @@ app.post('/api/login', (req, res) => {
   res.json({ token: tok, state: publicState(user.player) });
 });
 
-app.get('/api/me', auth, (req, res) => res.json({ state: publicState(req.player) }));
+app.get('/api/me', auth, (req, res) => res.json({ state: publicState(req.player), hasEmail: !!req.user.email }));
 
 app.post('/api/team', auth, (req, res) => {
   const team = Array.isArray(req.body.team) ? [...new Set(req.body.team)] : [];

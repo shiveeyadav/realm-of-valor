@@ -9,7 +9,7 @@ async def run(vp, tag, mobile):
         pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)))
         pg.on('response', lambda r: errs.append(f'HTTP {r.status} {r.url}') if r.status>=400 else None)
         await pg.goto('http://localhost:3941/'); await pg.screenshot(path=f'/tmp/ui_{tag}_0login.png')
-        await pg.fill('#u','ui'+tag); await pg.fill('#p','uitest1'); await pg.click('button[data-mode=register]'); await pg.wait_for_timeout(1200)
+        await pg.fill('#u','ui'+tag); await pg.fill('#p','uitest1'); await pg.fill('#em','u'+str(__import__('random').randint(1,10**9))+'@t.io'); await pg.click('button[data-mode=register]'); await pg.wait_for_timeout(1200)
         await pg.screenshot(path=f'/tmp/ui_{tag}_1welcome.png')
         await pg.click('#mOk'); await pg.wait_for_timeout(400); await pg.screenshot(path=f'/tmp/ui_{tag}_2campaign.png')
         for t in ['heroes','team','summon','tower','arena','gifts','ranks']:

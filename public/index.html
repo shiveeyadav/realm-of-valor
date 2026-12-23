@@ -15,8 +15,9 @@
     <h1 class="logo">Realm of Valor</h1>
     <p class="tag">Gather heroes. Build your squad. Push back the dark.</p>
     <form id="authForm">
-      <input id="u" placeholder="Username" autocomplete="username" required>
+      <input id="u" placeholder="Username (or e-mail to log in)" autocomplete="username" required>
       <input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
+      <input id="em" type="email" placeholder="E-mail (new players: to reset your password)" autocomplete="email">
       <input id="ref" placeholder="Friend's code (optional, new players)" autocomplete="off" maxlength="12">
       <p class="bonus">🎁 New players get <b>💎 500</b> + <b>🪙 3,000</b>. With a friend's code: <b>💎 250</b> + <b>🪙 2,000</b> + <b>⚡ 30</b> more!</p>
       <div class="row">
@@ -24,6 +25,7 @@
         <button type="submit" data-mode="register" class="btn">Create account</button>
       </div>
       <p id="authErr" class="err"></p>
+      <button type="button" id="forgot" class="linkbtn">Forgot password?</button>
     </form>
   </div>
 </div>

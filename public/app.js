@@ -28,12 +28,17 @@ $('#authForm').addEventListener('submit', async e => {
   const mode = e.submitter?.dataset.mode || 'login';
   $('#authErr').textContent = '';
   try {
-    const j = await api(mode, { username: $('#u').value, password: $('#p').value, ref: mode === 'register' ? $('#ref').value : undefined });
+    if (RESET) { const r = await api('reset', { t: RESET, password: $('#p').value }); RESET = null; history.replaceState(null, '', '/'); token = r.token; localStorage.setItem('rov_token', token); await api('me'); enter(); toast('Password changed'); return; }
+    const j = await api(mode, { username: $('#u').value, password: $('#p').value, email: mode === 'register' ? $('#em').value : undefined, ref: mode === 'register' ? $('#ref').value : undefined });
     token = j.token; localStorage.setItem('rov_token', token);
     enter();
     if (mode === 'register') welcome(j.welcome);
   } catch (err) { $('#authErr').textContent = err.message; }
 });
+let RESET = new URLSearchParams(location.search).get('reset');
+if (RESET) { $('#u').classList.add('hidden'); $('#u').required = false; $('#em').classList.add('hidden'); $('#ref').classList.add('hidden'); $('#forgot').classList.add('hidden'); $('#p').placeholder = 'New password (at least 6 characters)'; $('#p').autocomplete = 'new-password'; document.querySelector('[data-mode=register]').classList.add('hidden'); document.querySelector('[data-mode=login]').textContent = 'Save new password'; }
+$('#forgot').onclick = async () => { const who = $('#u').value.trim(); if (!who) { $('#authErr').textContent = 'Type your username or e-mail first, then tap Forgot password.'; return $('#u').focus(); }
+  try { const j = await api('forgot', { who }); $('#authErr').textContent = j.email ? 'If that account has an e-mail, a reset link is on its way. Check your inbox (and spam).' : 'Password reset by e-mail is not switched on yet.'; } catch (e) { $('#authErr').textContent = e.message; } };
 // friend code from an invite link (?ref=CODE)
 const urlRef = new URLSearchParams(location.search).get('ref');
 if (urlRef) { $('#ref').value = urlRef.toUpperCase(); localStorage.setItem('rov_ref', urlRef.toUpperCase()); }
@@ -581,7 +586,11 @@ async function arena() {
 }
 
 // ---------- boot ----------
-(async () => { if (token) { try { await api('me'); enter(); } catch (_) { logout(); } } })();
+(async () => { if (RESET) return; if (token) { try { const m = await api('me'); enter(); if (m && m.hasEmail === false) askEmail(); } catch (_) { logout(); } } })();
+function askEmail() { if (localStorage.getItem('rov_noemail') === '1') return; setTimeout(() => { if (!$('#modal').classList.contains('hidden')) return;
+  $('#modalCard').innerHTML = `<h3>Keep your heroes safe</h3><p style="color:var(--dim)">Add your e-mail so you can get back in if you ever forget your password.</p><input id="aem" type="email" placeholder="you@example.com" style="width:100%;margin:8px 0"><p id="aerr" class="err"></p><div class="row"><button class="btn gold" id="mOk">Save</button><button class="btn" id="mNo">Later</button></div>`;
+  $('#modal').classList.remove('hidden'); $('#mNo').onclick = () => { localStorage.setItem('rov_noemail', '1'); $('#modal').classList.add('hidden'); };
+  $('#mOk').onclick = async () => { try { await api('account/email', { email: $('#aem').value }); $('#modal').classList.add('hidden'); toast('E-mail saved'); } catch (e) { $('#aerr').textContent = e.message; } }; }, 1500); }
 
 // Menu music starts with the first tap (browsers block sound before that).
 document.addEventListener('pointerdown', () => { if (window.Sfx && $('#battle').classList.contains('hidden')) Sfx.music('menu'); }, { once: true });

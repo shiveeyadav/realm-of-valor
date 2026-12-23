@@ -3,7 +3,7 @@ const B='http://localhost:3931/api/'; let T='';
 const call=async(p,b)=>{const r=await fetch(B+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {s:r.status,j:await r.json().catch(()=>null)}};
 let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS ':'FAIL ')+n+(i?' — '+i:''))};
 (async()=>{
- let r=await call('register',{username:'towr'+Date.now()%1e5,password:'tower123'}); T=r.j.token;
+ let r=await call('register',{username:'towr'+Date.now()%1e5,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'tower123'}); T=r.j.token;
  r=await call('tower'); ok('tower view',r.j.tower.floor===0&&r.j.tower.next.floor===1&&r.j.tower.next.enemies.length>=2);
  r=await call('tower/bless',{id:'atk'}); ok('no blessing without win',r.s===400);
  let floors=0, gems0=(await call('me')).j.state?.gems;

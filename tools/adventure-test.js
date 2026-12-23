@@ -3,7 +3,7 @@ const B = 'http://localhost:3931/api/';
 const post = (p, b, t) => fetch(B + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: JSON.stringify(b) }).then(async r => ({ status: r.status, ...(await r.json()) }));
 const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
 (async () => {
-  const r = await post('register', { username: 'adv' + Date.now() % 1e6, password: 'secret1' }); const t = r.token, hero = r.state.team[0];
+  const r = await post('register', { username:'adv' + Date.now() % 1e6,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password: 'secret1' }); const t = r.token, hero = r.state.team[0];
   const s = await post('adventure/start', { hero }, t);
   ok(s.advId && s.hero.key === hero && s.waves.length >= 3, 'start gives one hero and waves');
   ok(s.hero.hp > 0 && s.waves.flat().every(e => e.hp > 0 && e.atk > 0), 'stats present');
