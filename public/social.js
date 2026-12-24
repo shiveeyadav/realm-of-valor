@@ -115,3 +115,16 @@ function tutorial(again) {
     $('#tSkip').onclick = done; $('#tNext').onclick = () => { if (++i >= TOUR.length) return done(); step(); }; };
   step();
 }
+
+
+// ================= Achievements =================
+async function achievements() {
+  const box = $('#achbox'); if (!box) return; let A; try { A = await api('achievements'); } catch (e) { return; } if (!$('#achbox')) return;
+  const ready = A.list.filter(a => a.done && !a.claimed), seen = new Set(), open = A.list.filter(a => !a.claimed).filter(a => { const g = a.id.replace(/\d+$/, ''); if (seen.has(g) && !a.done) return false; seen.add(g); return true; }).sort((a, b) => (b.done - a.done) || (b.have / b.goal - a.have / a.goal)).slice(0, 6);
+  box.innerHTML = `<div class="row" style="justify-content:space-between;margin:0;align-items:center"><span><b>🏅 Achievements</b> <span style="color:var(--dim);font-size:13px">· ${A.done}/${A.total} done</span></span>${ready.length > 1 ? `<button class="btn small gold" id="achAll" style="flex:0 0 auto">Collect all · 💎 ${ready.reduce((s, a) => s + a.gems, 0)}</button>` : ''}</div>
+    ${open.map(a => `<div class="quest"><div class="qt"><span>${a.icon} ${esc(a.name)}</span><small>💎 ${a.gems}</small><i><b style="width:${100 * a.have / a.goal}%"></b></i></div>
+      <button class="btn small ${a.done ? 'gold' : ''}" data-ach="${a.id}" ${a.done ? '' : 'disabled'}>${a.done ? 'Claim' : fmt(a.have) + '/' + fmt(a.goal)}</button></div>`).join('') || '<p class="sub">You finished every achievement. Legend!</p>'}`;
+  const claim = async body => { try { const j = await api('achievements/claim', body); S = j.state; renderTop(); celebrate('💎 ' + j.gems); achievements(); } catch (e) { toast(e.message); } };
+  box.querySelectorAll('[data-ach]').forEach(b => b.onclick = () => claim({ id: b.dataset.ach }));
+  if ($('#achAll')) $('#achAll').onclick = () => claim({ all: true });
+}

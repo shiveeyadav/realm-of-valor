@@ -206,7 +206,7 @@ function publicState(p) {
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
-    tutorial: !p.tutDone && (p.stage || 0) <= 3, mailEnergy: p.mailEnergy !== false, friendGifts: (p.giftsIn || []).length, friendReqs: (p.freq || []).length,
+    achReady: EX.achReady ? EX.achReady(p) : 0,     tutorial: !p.tutDone && (p.stage || 0) <= 3, mailEnergy: p.mailEnergy !== false, friendGifts: (p.giftsIn || []).length, friendReqs: (p.freq || []).length,
     quests: questView(p), login: loginView(p), event: (() => { const v = eventView(p); return v ? { name: v.name, icon: v.icon, flakes: v.flakes, ready: v.dailyReady || v.quests.some(q => q.have >= q.goal && !q.claimed) } : null; })(),
     next: { ...s, enemies: s.enemies.map(k0 => { const [k, tag] = k0.split('@'); return { key: k, boss: tag === 'boss', name: (tag === 'boss' ? 'Chieftain ' : '') + ENEMIES[k].name, glyph: ENEMIES[k].glyph, color: ENEMIES[k].color }; }),
       enemyPower: buildUnits([], s.enemies.map(k => ({ key: k, level: s.level }))).reduce((t, u) => t + power({ hp: u.maxHp, atk: u.atk, armor: u.armor }), 0) },

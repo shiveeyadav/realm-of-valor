@@ -183,6 +183,33 @@ function install(ctx) {
     res.json({ opened: can, energy: can * GIFT_ENERGY, from, ...friendsView(p), state: publicState(p) });
   });
 
+  // ================= Achievements (one-time milestones with gem rewards, like Hero Wars) =================
+  trackHooks.push((p, key, n) => { p.life = p.life || {}; p.life[key] = (p.life[key] || 0) + n; });
+  const fmtK = v => v >= 1000 ? (v / 1000) + 'k' : String(v);
+  const tiers = (id, name, icon, vals, gems, get) => vals.map((v, i) => ({ id: `${id}${v}`, name: name(v), icon, goal: v, gems: gems[i], get }));
+  const ACH = [
+    ...tiers('stage', v => `Clear ${v} campaign stages`, '⚔️', [5, 15, 30, 60], [30, 60, 120, 250], p => p.stage || 0),
+    ...tiers('heroes', v => `Have ${v} heroes`, '🧙', [5, 10, 15], [40, 100, 200], p => Object.keys(p.heroes).filter(k => !TITANS[k]).length),
+    ...tiers('stars', v => `Get a hero to ${v} stars`, '⭐', [3, 5, 6], [40, 120, 300], p => Math.max(0, ...Object.values(p.heroes).map(h => h.stars || 1))),
+    ...tiers('power', v => `Reach ${fmtK(v)} team power`, '💪', [5000, 15000, 40000], [50, 120, 300], p => ctx.teamPower(p)),
+    ...tiers('wins', v => `Win ${v} battles`, '🏆', [25, 100, 500], [40, 100, 300], p => Math.max((p.life || {}).wins || 0, p.wins || 0)),
+    ...tiers('summon', v => `Summon ${v} heroes`, '🔮', [10, 50], [50, 150], p => (p.life || {}).summons || 0),
+    ...tiers('arena', v => `Win ${v} arena fights`, '🏟️', [1, 10, 50], [20, 80, 250], p => (p.arena && p.arena.wins) || 0),
+    ...tiers('tower', v => `Reach Tower floor ${v}`, '🗼', [10, 20, 30], [40, 100, 250], p => (p.tower && p.tower.best) || 0),
+    ...tiers('titans', v => `Unlock ${v} titan${v > 1 ? 's' : ''}`, '🗿', [1, 3], [50, 150], p => Object.keys(p.titans || {}).length),
+    ...tiers('friends', v => `Make ${v} friend${v > 1 ? 's' : ''}`, '🤝', [1, 5], [20, 60], p => (p.friends || []).length),
+    { id: 'guild1', name: 'Join a guild', icon: '🏰', goal: 1, gems: 50, get: p => p.guild ? 1 : 0 },
+  ];
+  const achList = p => { const got = p.achGot || []; return ACH.map(a => { const have = Math.min(a.goal, a.get(p)); return { id: a.id, name: a.name, icon: a.icon, goal: a.goal, have, gems: a.gems, done: have >= a.goal, claimed: got.includes(a.id) }; }); };
+  ctx.achReady = p => achList(p).filter(a => a.done && !a.claimed).length;
+  app.get('/api/achievements', auth, (req, res) => { const l = achList(req.player); res.json({ list: l, done: l.filter(a => a.claimed).length, total: l.length }); });
+  app.post('/api/achievements/claim', auth, (req, res) => {
+    const p = req.player, l = achList(p).filter(a => a.done && !a.claimed && (req.body.all || a.id === req.body.id));
+    if (!l.length) return fail(res, req.body.all ? 'Nothing to collect yet.' : 'Not finished yet, or already collected.');
+    p.achGot = (p.achGot || []).concat(l.map(a => a.id)); const gems = l.reduce((s, a) => s + a.gems, 0); p.gems += gems; save();
+    res.json({ gems, claimed: l.map(a => a.id), list: achList(p), state: publicState(p) });
+  });
+
   // ================= Tutorial + mail settings =================
   app.post('/api/tutorial', auth, (req, res) => { req.player.tutDone = true; save(); res.json({ state: publicState(req.player) }); });
   app.post('/api/settings/mail', auth, (req, res) => { req.player.mailEnergy = !!req.body.energy; save(); res.json({ state: publicState(req.player) }); });

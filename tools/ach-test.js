@@ -1,0 +1,20 @@
+// Achievements: progress from real play, claim once, claim all, gems added.
+const { spawn } = require('child_process'), fs = require('fs');
+const PORT = 3966, B = 'http://127.0.0.1:' + PORT; let pass = 0, fail = 0; const ok = (c, m, x) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : ' — ' + JSON.stringify(x).slice(0, 200))); };
+fs.rmSync('/tmp/realmach', { recursive: true, force: true });
+let srv; const boot = () => { srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, DATA_DIR: '/tmp/realmach' }, stdio: 'ignore' }); return new Promise(r => setTimeout(r, 900)); };
+const j = async (p, b, t) => { const r = await fetch(B + '/api' + p, { method: b ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, d: await r.json().catch(() => ({})) }; };
+(async () => { await boot();
+  const T = (await j('/register', { username: 'achy', password: 'secret1', email: 'a@x.com' })).d.token, T2 = (await j('/register', { username: 'achpal', password: 'secret1', email: 'b@x.com' })).d.token;
+  let r = await j('/achievements', null, T); ok(r.d.total >= 25 && r.d.done === 0 && r.d.list.every(a => !a.claimed), 'achievements listed');
+  r = await j('/achievements/claim', { id: 'friends1' }, T); ok(r.s === 400, 'cannot claim unfinished');
+  await j('/friends/add', { name: 'achpal' }, T); await j('/friends/accept', { name: 'achy' }, T2);
+  r = await j('/me', null, T); ok(r.d.state.achReady >= 1, 'red dot count after making a friend');
+  const g0 = r.d.state.gems; r = await j('/achievements/claim', { id: 'friends1' }, T); ok(r.s === 200 && r.d.gems === 20 && r.d.state.gems === g0 + 20, 'claim friend achievement +20 gems');
+  r = await j('/achievements/claim', { id: 'friends1' }, T); ok(r.s === 400, 'only once');
+  srv.kill(); await new Promise(r => setTimeout(r, 400)); const db = JSON.parse(fs.readFileSync('/tmp/realmach/db.json')); const p = db.users.achy.player; p.stage = 16; p.wins = 30; p.tower = { best: 12 }; fs.writeFileSync('/tmp/realmach/db.json', JSON.stringify(db)); await boot();
+  r = await j('/achievements', null, T); const ready = r.d.list.filter(a => a.done && !a.claimed).map(a => a.id); ok(['stage5', 'stage15', 'wins25', 'tower10'].every(x => ready.includes(x)) && !ready.includes('stage30'), 'progress from stage, wins, tower', ready);
+  r = await j('/achievements/claim', { all: true }, T); ok(r.s === 200 && r.d.claimed.length === ready.length && r.d.gems === 30 + 60 + 40 + 40 + r.d.claimed.filter(x => !['stage5', 'stage15', 'wins25', 'tower10'].includes(x)).reduce((s, id) => s + r.d.list.find(a => a.id === id).gems, 0), 'collect all', r.d);
+  r = await j('/achievements/claim', { all: true }, T); ok(r.s === 400, 'nothing left');
+  console.log(`\n${pass} passed, ${fail} failed`); srv.kill(); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); srv && srv.kill(); process.exit(1); });

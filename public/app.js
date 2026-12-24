@@ -72,7 +72,7 @@ function renderTop() {
   $('#gems').textContent = fmt(S.gems);
   $('#energy').textContent = S.energy + '/' + S.energyMax;
   // red dot on Gifts when something can be collected
-  const q = S.quests, ready = (S.login && !S.login.claimedToday) || (S.event && S.event.ready) || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
+  const q = S.quests, ready = (S.login && !S.login.claimedToday) || (S.event && S.event.ready) || S.achReady > 0 || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
   document.querySelector('nav [data-tab=gifts]')?.classList.toggle('dot', !!ready);
   document.querySelector('nav [data-tab=ranks]')?.classList.toggle('dot', !!(S.friendGifts || S.friendReqs));
 }
@@ -368,6 +368,7 @@ function gifts() {
       <div class="quest bonus ${Q.bonusClaimed ? 'done' : ''}"><div class="qt"><span>🏆 Finish all quests</span><small>${rewardText(Q.bonus)}</small></div>
         <button class="btn small ${Q.bonusReady ? 'gold' : ''}" data-q="all" ${Q.bonusReady ? '' : 'disabled'}>${Q.bonusClaimed ? '✓' : 'Claim'}</button></div>
     </div>
+    <div class="card quests" id="achbox"><b>🏅 Achievements</b> <span style="color:var(--dim);font-size:13px">Loading…</span></div>
     <div class="card invite">
       <b>Invite friends, both get diamonds</b>
       <p style="color:var(--dim);margin:6px 0 12px">When a friend signs up with your code, <b>you</b> get ${rewardText(R.friend)} and <b>they</b> get ${rewardText(R.you)}.</p>
@@ -385,7 +386,7 @@ function gifts() {
       <p style="color:var(--dim);margin:6px 0 10px">Got a code from a friend or an event? Redeem it here.</p>
       <div class="row"><input id="promoIn" class="inp" placeholder="Enter code" maxlength="20"><button class="btn gold" id="promoGo">Redeem</button></div>
     </div>`;
-  if (S.event) festival();
+  if (S.event) festival(); window.achievements && achievements();
   $('#loginGo').onclick = async () => { try { const j = await api('login-reward', {}); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } };
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => { try { const j = await api('quests/claim', { id: b.dataset.q }); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } });
   const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch (_) { prompt('Copy this:', text); } };
