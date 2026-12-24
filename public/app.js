@@ -61,7 +61,7 @@ const ITEM_ICON = { blade: '🗡️', plate: '🥋', helm: '⛑️', charm: '�
 function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy, r.coins && '🏅 ' + r.coins, r.potions && '⚗️ ' + r.potions, ...Object.values(r.petShards || {}).filter(Boolean).map(n => '🔮 ×' + n), ...Object.values(r.titanSouls || {}).filter(Boolean).map(n => '🗿 ×' + n), ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
 
 function logout() { token = ''; localStorage.removeItem('rov_token'); $('#game').classList.add('hidden'); $('#auth').classList.remove('hidden'); }
-function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remove('hidden'); renderTop(); render(); }
+function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remove('hidden'); renderTop(); render(); if (S.tutorial && !localStorage.getItem('rov_tour')) { const wait = () => $('#modal').classList.contains('hidden') ? window.tutorial && tutorial() : setTimeout(wait, 600); setTimeout(wait, 900); } }
 
 function renderTop() {
   if (!S) return;
@@ -74,6 +74,7 @@ function renderTop() {
   // red dot on Gifts when something can be collected
   const q = S.quests, ready = (S.login && !S.login.claimedToday) || (S.event && S.event.ready) || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
   document.querySelector('nav [data-tab=gifts]')?.classList.toggle('dot', !!ready);
+  document.querySelector('nav [data-tab=ranks]')?.classList.toggle('dot', !!(S.friendGifts || S.friendReqs));
 }
 
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -82,7 +83,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   render();
 });
 
-function render() { ({ campaign, heroes, team, summon, tower: modes, arena, gifts, ranks })[tab](); }
+function render() { ({ campaign, heroes, team, summon, tower: modes, arena, gifts, ranks: () => ranksHub() })[tab](); }
 
 // ---------- campaign ----------
 function fmtTime(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; }
@@ -444,8 +445,8 @@ async function ranks() {
 
 // ---------- modes: Tower, Outland and Guild ----------
 let mode = localStorage.getItem('rov_mode') || 'tower';
-function modes() { const M = { tower: towerTab, outland: outlandTab, titans: titansTab, guild: guildTab, pets: petsTab, airship: airshipTab, shop: shopTab }; (M[mode] || towerTab)(); }
-const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['titans', '🗿 Titans'], ['guild', '🏰 Guild'], ['pets', '🐾 Pets'], ['airship', '🛸 Airship'], ['shop', '🛒 Shop']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function modes() { const M = { tower: towerTab, outland: outlandTab, titans: titansTab, guild: guildTab, war: warTab, pass: passTab, pets: petsTab, airship: airshipTab, shop: shopTab }; (M[mode] || towerTab)(); }
+const modeBar = () => `<div class="modebar">${[['tower', '🗼 Tower'], ['outland', '🌋 Outland'], ['titans', '🗿 Titans'], ['guild', '🏰 Guild'], ['war', '⚔️ War'], ['pass', '🎖️ Pass'], ['pets', '🐾 Pets'], ['airship', '🛸 Airship'], ['shop', '🛒 Shop']].map(([k, l]) => `<button data-mode2="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-mode2]'); if (!b) return; mode = b.dataset.mode2; localStorage.setItem('rov_mode', mode); modes(); });
 async function fightThen(startPath, body, done) {
   const start = await api(startPath, body); const casts = await playBattle(start); const j = await api('battle/finish', { battleId: start.battleId, casts }); done(j, start);

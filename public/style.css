@@ -687,3 +687,24 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 .fest-heroes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:10px;border:1px solid var(--c);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:12px;cursor:pointer}
 .fest-heroes button span{font-size:22px}.fest-heroes small{color:#ffd76a}
 .fest .fest-head+.quest{border-top:0}
+
+/* Guild War */
+.warbar{height:14px;border-radius:8px;background:linear-gradient(90deg,#e05a4a,#a0322a);overflow:hidden;margin:8px 0}.warbar i{display:block;height:100%;background:linear-gradient(90deg,#5ac87a,#2f8f4e);transition:width .4s}
+.wartargets{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.wt .lineup{gap:6px;margin:8px 0}.wt .unit{width:52px}.wt .unit .av{width:44px;height:44px;font-size:20px}.wt .row .btn{flex:0 0 auto}
+.wt.beaten{opacity:.8;border-color:#5ac87a55}
+/* Valor Pass */
+.passhead{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}.passhead>div:first-child{flex:1;min-width:220px}.passhead .row{margin:0}
+.pill{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid #ffd77a;color:var(--gold);font-weight:800}
+.passrows{display:flex;flex-direction:column;gap:6px}.prow{display:grid;grid-template-columns:54px 1fr 1fr;gap:8px;align-items:stretch;opacity:.55}.prow.open,.prow.head{opacity:1}
+.prow.head span{font-size:12px;color:var(--dim);font-weight:800;text-align:center}.plv{display:grid;place-items:center;font-weight:900;font-family:Cinzel,serif;background:var(--panel);border-radius:10px}
+.pr{background:var(--panel);border:1px solid #ffffff18;border-radius:10px;color:var(--ink);padding:10px;font-size:13px;text-align:left}
+.pr.prem{background:linear-gradient(135deg,#3a2a12,#2a2440);border-color:#e8b64a55}.pr:not(:disabled){border-color:#ffd77a;box-shadow:0 0 14px #e8b64a44;cursor:pointer}.pr.got{color:var(--green)}.pr:disabled{cursor:default}
+/* Friends + Hall of Fame */
+.frow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff10}.frow:first-of-type{border-top:0}.frow small{color:var(--dim)}.frow>span:last-child{display:flex;gap:6px;flex:0 0 auto}
+.podium{display:flex;gap:10px;justify-content:center;align-items:flex-end;flex-wrap:wrap}.pod{display:flex;flex-direction:column;align-items:center;padding:10px 14px;background:var(--panel2);border-radius:12px;min-width:90px}.pod span{font-size:28px}.pod.p1{padding-top:22px;border:1px solid #ffd77a}
+/* tour */
+.tour{position:fixed;inset:0;background:#0009;z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:16px 16px 96px}.tourcard{max-width:440px;width:100%}.tourcard h3{margin:6px 0}
+nav button.tourhi{position:relative;z-index:61;background:#e8b64a33;border-radius:12px;box-shadow:0 0 0 2px #ffd77a,0 0 24px #e8b64a}
+nav [data-tab=ranks]{position:relative}body:has(.tour) nav{z-index:62}
+#modal.overlay{overflow-y:auto;overscroll-behavior:contain}#modal .modal-card{margin:auto;max-height:none}

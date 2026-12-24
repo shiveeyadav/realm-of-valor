@@ -5,7 +5,7 @@ U='http://localhost:3944/'; ok=lambda c,m: print(('PASS ' if c else 'FAIL ')+m)
 with sync_playwright() as p:
     br=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     for tag,vp,mob in [('desk',{'width':1280,'height':860},False),('phone',{'width':390,'height':844},True)]:
-        ctx=br.new_context(viewport=vp,is_mobile=mob,has_touch=mob); pg=ctx.new_page(); errs=[]
+        ctx=br.new_context(viewport=vp,is_mobile=mob,has_touch=mob); pg=ctx.new_page(); pg.add_init_script("localStorage.setItem('rov_tour','1')"); errs=[]
         pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
         pg.goto(U); pg.fill('#u','x'+tag+str(random.randint(100,999))); pg.fill('#p','uitest1'); pg.fill('#em','u'+str(__import__('random').randint(1,10**9))+'@t.io'); pg.click('button[data-mode=register]'); pg.wait_for_selector('#mOk'); pg.click('#mOk')

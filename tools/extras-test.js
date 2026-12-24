@@ -26,7 +26,7 @@ const ok=(n,c,i='')=>out.push((c?'PASS ':'FAIL ')+n+(i?' — '+i:''));
   // ---- airship
   let A=(await call('airship',undefined,T)).j; ok('airship board 5 missions',A.missions.length===5, A.missions.map(m=>m.rarity+' '+m.hours+'h '+m.minPower).join(' | '));
   const m=A.missions.slice().sort((a,b)=>a.minPower-b.minPower)[0], pick=A.heroes.slice(0,m.slots).map(h=>h.key);
-  ok('weak team rejected',(await call('airship/send',{id:m.id,heroes:[A.heroes[A.heroes.length-1].key]},T)).s===400||m.minPower<=A.heroes[A.heroes.length-1].power);
+  { const weak=A.heroes[A.heroes.length-1]; ok('weak team rejected', weak.power>=m.minPower || (await call('airship/send',{id:m.id,heroes:[weak.key]},T)).s===400); }
   const sd=await call('airship/send',{id:m.id,heroes:pick},T); ok('send heroes',sd.s===200,JSON.stringify(sd.j.error||''));
   ok('busy hero cannot go twice',(await call('airship/send',{id:A.missions.find(x=>x.id!==m.id).id,heroes:[pick[0]]},T)).s===400);
   ok('claim too early fails',(await call('airship/claim',{id:m.id},T)).s===400);

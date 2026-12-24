@@ -125,7 +125,8 @@ function quests(p) {
   if (!p.quests || p.quests.day !== today()) p.quests = { day: today(), prog: {}, claimed: [] };
   return p.quests;
 }
-function track(p, key, n = 1) { const q = quests(p); q.prog[key] = (q.prog[key] || 0) + n; const e = evState(p); if (e) { e.prog[key] = (e.prog[key] || 0) + n; if (key === 'wins') e.flakes += 2 * n; } }
+const trackHooks = [];
+function track(p, key, n = 1) { for (const f of trackHooks) f(p, key, n); const q = quests(p); q.prog[key] = (q.prog[key] || 0) + n; const e = evState(p); if (e) { e.prog[key] = (e.prog[key] || 0) + n; if (key === 'wins') e.flakes += 2 * n; } }
 
 // --- Limited-time events (like Hero Wars' seasonal events): event quests earn a currency spent in the event shop. ---
 const EVENTS = [{ id: 'winter26', name: 'Winter Festival', icon: '❄️', cur: 'Snowflakes', from: '2026-12-20', to: '2027-01-06',
@@ -205,6 +206,7 @@ function publicState(p) {
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
+    tutorial: !p.tutDone && (p.stage || 0) <= 3, mailEnergy: p.mailEnergy !== false, friendGifts: (p.giftsIn || []).length, friendReqs: (p.freq || []).length,
     quests: questView(p), login: loginView(p), event: (() => { const v = eventView(p); return v ? { name: v.name, icon: v.icon, flakes: v.flakes, ready: v.dailyReady || v.quests.some(q => q.have >= q.goal && !q.claimed) } : null; })(),
     next: { ...s, enemies: s.enemies.map(k0 => { const [k, tag] = k0.split('@'); return { key: k, boss: tag === 'boss', name: (tag === 'boss' ? 'Chieftain ' : '') + ENEMIES[k].name, glyph: ENEMIES[k].glyph, color: ENEMIES[k].color }; }),
       enemyPower: buildUnits([], s.enemies.map(k => ({ key: k, level: s.level }))).reduce((t, u) => t + power({ hp: u.maxHp, atk: u.atk, armor: u.armor }), 0) },
@@ -263,7 +265,7 @@ function auth(req, res, next) {
   const uname = db.sessions[tok];
   if (!uname || !db.users[uname]) return res.status(401).json({ error: 'Please log in again.' });
   req.user = db.users[uname];
-  req.player = req.user.player;
+  req.player = req.user.player; req.player.seen = Date.now();
   next();
 }
 
@@ -562,7 +564,7 @@ function raidFinish(p, b, result, res) {
   const g = db.guilds[b.raid.guild], me = p.name.toLowerCase(); track(p, 'battles');
   const dmg = (result.log || []).reduce((n, e) => n + (e.hits || []).filter(h => String(h.id).startsWith('e')).reduce((m, h) => m + (h.dmg || 0), 0), 0);
   let killed = false; const rewards = { gold: 500 + Math.round(dmg / 20), gems: 0, win: result.win };
-  if (g) { const r = raid(g); if (r.lv === b.raid.lv && r.hp > 0) { r.hp -= dmg; r.dmg[me] = (r.dmg[me] || 0) + dmg; if (r.hp <= 0) { killed = true; r.hp = 0; g.chat.push({ sys: true, text: `${p.name} landed the final blow on the raid boss!`, at: now() }); g.raidWins = Object.fromEntries(Object.keys(r.dmg).map(n => [n, r.lv])); } } }
+  EX.hofAdd(p, dmg); if (g) { const r = raid(g); if (r.lv === b.raid.lv && r.hp > 0) { r.hp -= dmg; r.dmg[me] = (r.dmg[me] || 0) + dmg; if (r.hp <= 0) { killed = true; r.hp = 0; g.chat.push({ sys: true, text: `${p.name} landed the final blow on the raid boss!`, at: now() }); g.raidWins = Object.fromEntries(Object.keys(r.dmg).map(n => [n, r.lv])); } } }
   rewards.items = dropItems(p, 1 + (killed ? 2 : 0)); rewards.souls = giveSouls(p, 2); if (killed) rewards.gems = 100;
   p.gold += rewards.gold; p.gems += rewards.gems; save();
   res.json({ win: result.win, rewards, raid: { dmg: Math.round(dmg), killed }, guild: g ? guildView(g, p) : null, state: publicState(p) });
@@ -683,6 +685,8 @@ app.post('/api/arena/start', auth, (req, res) => {
 // Pets, Shop, Airship expeditions and Grand Arena live in game/extras.js
 const EX = { app, auth, db, save, publicState, pending, buildUnits, simulate, heroStats, power, HEROES, TITANS, PG, today, now, track, syncEnergy, BOT_NAMES };
 require('./game/extras').install(EX);
+Object.assign(EX, { arenaTeam, dropItems, summonOne, sendMail, guildOf, PUBLIC_URL, ENERGY_MAX, giveBasic: give, trackHooks, teamPower });
+require('./game/social').install(EX);
 // Beating a new chapter's boss for the first time: that chapter's hero joins the team (like story heroes in Hero Wars)
 const CHAPTER_HERO = { 4: 'bjorn', 5: 'amun', 6: 'marina' };
 function chapterHero(p, s, rewards) {
@@ -700,6 +704,7 @@ app.post('/api/battle/finish', auth, (req, res) => {
   if (b.tower) return towerFinish(p, b, result, res);
   if (b.outland) return outlandFinish(p, b, result, res);
   if (b.raid) return raidFinish(p, b, result, res);
+  if (b.war) return EX.warFinish(p, b, result, res);
   if (b.valley) return valleyFinish(p, b, result, res);
   if (b.grand) return EX.grandFinish(p, b, result, res);
   if (b.arena) {
@@ -833,6 +838,8 @@ app.post('/api/summon', auth, (req, res) => {
   res.json({ got, state: publicState(p) });
 });
 
+function summonOne(p) { const key = rollHero(crypto.randomInt(0, 1e6) / 1e6); let isNew = false, refund = 0; if (!p.heroes[key]) { p.heroes[key] = { level: 1, stars: 1 }; isNew = true; } else if (p.heroes[key].stars < MAX_STARS) p.heroes[key].stars++; else { refund = 500; p.gold += refund; }
+  const b = HEROES[key]; return { key, name: b.name, glyph: b.glyph, color: b.color, rarity: b.rarity, isNew, stars: p.heroes[key].stars, refund }; }
 app.get('/api/event', auth, (req, res) => { const v = eventView(req.player); save(); res.json({ event: v }); });
 app.post('/api/event/claim', auth, (req, res) => {
   const p = req.player, e = activeEvent(); if (!e) return res.status(400).json({ error: 'There is no event on right now.' }); const s = evState(p), d = process.env.EVENT_DATE || today();
@@ -847,8 +854,7 @@ app.post('/api/event/buy', auth, (req, res) => {
   if ((s.bought[x.id] || 0) >= x.limit) return res.status(400).json({ error: 'Sold out for you.' }); if (s.flakes < x.price) return res.status(400).json({ error: `You need ${x.price} ${e.cur.toLowerCase()}.` });
   const g = x.give, out = {};
   if (g.star) { const h = p.heroes[req.body.hero]; if (!h) return res.status(400).json({ error: 'Pick one of your heroes.' }); if (h.stars >= MAX_STARS) return res.status(400).json({ error: 'That hero already has every star.' }); h.stars++; out.hero = { key: req.body.hero, name: HEROES[req.body.hero].name, stars: h.stars }; }
-  if (g.summon) { const key = rollHero(crypto.randomInt(0, 1e6) / 1e6); let isNew = false, refund = 0; if (!p.heroes[key]) { p.heroes[key] = { level: 1, stars: 1 }; isNew = true; } else if (p.heroes[key].stars < MAX_STARS) p.heroes[key].stars++; else { refund = 500; p.gold += refund; }
-    const b = HEROES[key]; out.summon = { key, name: b.name, glyph: b.glyph, color: b.color, rarity: b.rarity, isNew, stars: p.heroes[key].stars, refund }; }
+  if (g.summon) out.summon = summonOne(p);
   if (g.items) out.items = dropItems(p, g.items); if (g.souls) out.souls = giveSouls(p, g.souls); give(p, g);
   s.flakes -= x.price; s.bought[x.id] = (s.bought[x.id] || 0) + 1; save(); res.json({ got: out, event: eventView(p), state: publicState(p) });
 });

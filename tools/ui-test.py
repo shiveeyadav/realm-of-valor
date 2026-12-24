@@ -4,7 +4,7 @@ async def run(vp, tag, mobile):
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         ctx=await b.new_context(viewport=vp, is_mobile=mobile, has_touch=mobile, device_scale_factor=1)
-        pg=await ctx.new_page(); errs=[]
+        pg=await ctx.new_page(); await pg.add_init_script("localStorage.setItem('rov_tour','1')"); errs=[]
         pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
         pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)))
         pg.on('response', lambda r: errs.append(f'HTTP {r.status} {r.url}') if r.status>=400 else None)
