@@ -72,7 +72,7 @@ function renderTop() {
   $('#gems').textContent = fmt(S.gems);
   $('#energy').textContent = S.energy + '/' + S.energyMax;
   // red dot on Gifts when something can be collected
-  const q = S.quests, ready = (S.login && !S.login.claimedToday) || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
+  const q = S.quests, ready = (S.login && !S.login.claimedToday) || (S.event && S.event.ready) || (q && (q.bonusReady || q.list.some(x => !x.claimed && x.have >= x.goal)));
   document.querySelector('nav [data-tab=gifts]')?.classList.toggle('dot', !!ready);
 }
 
@@ -353,7 +353,7 @@ function summon(got) {
 function gifts() {
   const link = location.origin + '/?ref=' + S.code, R = S.refRewards;
   const L = S.login, Q = S.quests;
-  $('#view').innerHTML = `<h2>Gifts</h2>
+  $('#view').innerHTML = `<h2>Gifts</h2>${S.event ? '<div class="card fest quests" id="evbox"><b>' + S.event.icon + ' ' + S.event.name + '</b><p style="color:var(--dim)">Loading…</p></div>' : ''}
     <div class="card login7">
       <b>7-day login rewards</b>
       <p style="color:var(--dim);margin:4px 0 10px">Come back every day. Miss a day and it starts again from day 1.</p>
@@ -384,6 +384,7 @@ function gifts() {
       <p style="color:var(--dim);margin:6px 0 10px">Got a code from a friend or an event? Redeem it here.</p>
       <div class="row"><input id="promoIn" class="inp" placeholder="Enter code" maxlength="20"><button class="btn gold" id="promoGo">Redeem</button></div>
     </div>`;
+  if (S.event) festival();
   $('#loginGo').onclick = async () => { try { const j = await api('login-reward', {}); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } };
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => { try { const j = await api('quests/claim', { id: b.dataset.q }); S = j.state; renderTop(); celebrate(rewardText(j.reward), j.reward); gifts(); } catch (e) { toast(e.message); } });
   const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch (_) { prompt('Copy this:', text); } };
@@ -399,6 +400,28 @@ function gifts() {
   if ($('#refGo')) $('#refGo').onclick = () => redeem('referral', $('#refIn').value);
   $('#promoGo').onclick = () => redeem('promo', $('#promoIn').value);
 }
+// ---------- limited-time event: festival quests → snowflakes → festival shop ----------
+async function festival() {
+  let E; try { E = (await api('event')).event; } catch (e) { return; } const box = $('#evbox'); if (!E || !box) { box && box.remove(); return; }
+  const left = Math.max(0, E.endsAt - Date.now()), days = Math.floor(left / 864e5), hrs = Math.floor(left % 864e5 / 36e5);
+  box.innerHTML = `<div class="fest-head"><div><b>${E.icon} ${E.name}</b><br><small style="color:var(--dim)">Ends in ${days ? days + 'd ' : ''}${hrs}h · ${E.blurb}</small></div><div class="flakes" title="${E.cur}">❄ <b>${fmt(E.flakes)}</b></div></div>
+    <div class="quest ${E.dailyReady ? '' : 'done'}"><div class="qt"><span>🎄 Daily festival gift</span><small>❄ ${E.daily} · every win also gives ❄ 2</small></div><button class="btn small ${E.dailyReady ? 'gold' : ''}" id="evDaily" ${E.dailyReady ? '' : 'disabled'}>${E.dailyReady ? 'Collect' : '✓'}</button></div>
+    ${E.quests.map(x => `<div class="quest ${x.claimed ? 'done' : ''}"><div class="qt"><span>${x.name}</span><small>❄ ${x.flakes}</small><i><b style="width:${100 * x.have / x.goal}%"></b></i></div>
+      <button class="btn small ${x.have >= x.goal && !x.claimed ? 'gold' : ''}" data-eq="${x.id}" ${x.claimed || x.have < x.goal ? 'disabled' : ''}>${x.claimed ? '✓' : x.have >= x.goal ? 'Claim' : x.have + '/' + x.goal}</button></div>`).join('')}
+    <b style="display:block;margin:14px 0 8px">Festival shop</b><div class="fest-shop">${E.shop.map(x => `<button class="fest-item" data-eb="${x.id}" ${x.left <= 0 || E.flakes < x.price ? 'disabled' : ''}><span>${x.icon}</span><b>${x.name}</b><small>${x.left <= 0 ? 'Sold out' : '❄ ' + x.price + ' · ' + x.left + ' left'}</small></button>`).join('')}</div>`;
+  const done = j => { S = j.state; renderTop(); festival(); };
+  $('#evDaily').onclick = async () => { try { const j = await api('event/claim', { daily: true }); celebrate('❄ ' + j.got); done(j); } catch (e) { toast(e.message); } };
+  box.querySelectorAll('[data-eq]').forEach(b => b.onclick = async () => { try { const j = await api('event/claim', { id: b.dataset.eq }); celebrate('❄ ' + j.got); done(j); } catch (e) { toast(e.message); } });
+  box.querySelectorAll('[data-eb]').forEach(b => b.onclick = async () => {
+    const body = { id: b.dataset.eb };
+    if (b.dataset.eb === 'star') { const hs = S.heroes.filter(h => h.stars < 6); if (!hs.length) return toast('All your heroes have every star.');
+      const pick = await new Promise(res => { const m = document.createElement('div'); m.className = 'fest-pick'; m.innerHTML = `<div class="card"><b>Pick a hero for the star</b><div class="fest-heroes">${hs.map(h => `<button data-h="${h.key}" style="--c:${h.color}"><span>${h.glyph}</span>${h.name}<small>${'★'.repeat(h.stars)}</small></button>`).join('')}</div><button class="btn" data-h="">Cancel</button></div>`; document.body.appendChild(m); m.querySelectorAll('[data-h]').forEach(x => x.onclick = () => { m.remove(); res(x.dataset.h); }); });
+      if (!pick) return; body.hero = pick; }
+    try { const j = await api('event/buy', body); const g = j.got;
+      celebrate(g.summon ? `${g.summon.glyph} ${g.summon.name}${g.summon.isNew ? ' joined you!' : ' ★' + g.summon.stars}` : g.hero ? `⭐ ${g.hero.name} now has ${g.hero.stars} stars` : g.items ? Object.entries(g.items).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n).join(' ') : g.souls ? '🗿 Titan souls ×' + Object.values(g.souls).reduce((a, n) => a + n, 0) : b.querySelector('b').textContent);
+      done(j); } catch (e) { toast(e.message); } });
+}
+
 function celebrate(text, rewards) {
   if (rewards) return chest('Reward!', '', rewards);
   $('#modalCard').innerHTML = `<div class="orb" style="font-size:64px">🎁</div><h3 class="win">Reward!</h3><p class="big">${text}</p><button class="btn gold" id="mOk">Nice</button>`;
