@@ -1,11 +1,15 @@
-# Needs: DATA_DIR=/tmp/rui PORT=3940 node server.js (fresh data dir)
+# Needs: DATA_DIR=/tmp/rui PORT=3940 node server.js (fresh data dir), then run tools/social-ui-test.py first (it makes the 'tourist' player)
 from playwright.sync_api import sync_playwright
 import json,urllib.request
 U='http://localhost:3940'
 def call(p,b,t):
   r=urllib.request.urlopen(urllib.request.Request(U+'/api/'+p,data=json.dumps(b).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+t})); return json.load(r)
 tok=call('login',{'username':'tourist','password':'secret1'},'')['token']
-call('guild/create',{'name':'Tour Guild'},tok)
+for _ in range(4):  # a few campaign wins pay for the 5,000-gold guild
+  try: b_=call('battle/start',{},tok); call('battle/finish',{'battleId':b_['battleId'],'casts':[]},tok)
+  except urllib.error.HTTPError: break
+try: call('guild/create',{'name':'Tour Guild'},tok)
+except urllib.error.HTTPError as e: print('guild create:', e.read()[:120])
 ok=lambda c,m: print(('PASS ' if c else 'FAIL ')+m)
 with sync_playwright() as p:
   b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':430,'height':900}); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
