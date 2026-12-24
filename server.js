@@ -24,6 +24,9 @@ function save() {
   }, 200);
 }
 
+// write pending changes before a redeploy or restart stops the server
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); } catch (_) {} process.exit(0); });
+
 const SUMMON_COST = 100;      // gems per summon
 const IDLE_CAP_H = 12;        // hours of idle rewards that can pile up
 const MAX_STARS = 6;
