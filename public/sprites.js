@@ -1,10 +1,10 @@
 // Chapter costumes (like Hero Wars skins): in chapters 4-6 heroes wear a frost / desert / sea outfit when one is painted.
 window.RovSkin = (() => {
-  const THEMES = [null, null, null, 'frost', 'desert', 'sea'];
+  const THEMES = [null, null, null, 'frost', 'desert', 'sea', null, null, null, null];
   const HAS = new Set(window.ROV_SKINS || []);
   return {
-    theme: ch => THEMES[((ch || 1) - 1) % 6],
-    key(k, ch) { const t = THEMES[((ch || 1) - 1) % 6]; return t && HAS.has(k + '-' + t) ? k + '-' + t : k; },
+    theme: ch => THEMES[((ch || 1) - 1) % THEMES.length],
+    key(k, ch) { const t = THEMES[((ch || 1) - 1) % THEMES.length]; return t && HAS.has(k + '-' + t) ? k + '-' + t : k; },
     base: k => String(k).split('-')[0], list: () => [...HAS],
   };
 })();
@@ -170,12 +170,12 @@ window.RovSkin = (() => {
 
   // ---------- backgrounds ----------
   function scene(chapter) {
-    const k = ((chapter || 1) - 1) % 6;
+    const k = ((chapter || 1) - 1) % 10;
     // two layers drifting at different speeds give the field depth (parallax)
     return `<div class="bgart" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgfg" style="background-image:url(/art/bg${k + 1}.jpg)"></div><div class="bgshade"></div>`;
   }
   function sceneSvg(chapter) {
-    const k = ((chapter || 1) - 1) % 6;
+    const k = ((chapter || 1) - 1) % 6; // hand-drawn fallback scenes exist for the first six places
     const P = [
       { sky: ['#7ec8f0', '#cfeaf7'], sun: '#fff6c8', far: '#7fa6b8', mid: '#4e8a5a', near: '#3a6e40', ground: ['#7aa84a', '#4d7a32'], trees: '#2f5a2e', deco: 'trees' },
       { sky: ['#3a1424', '#c0542a'], sun: '#ffb04a', far: '#5a2a30', mid: '#4a2420', near: '#2e1612', ground: ['#6a3a24', '#3a1e14'], trees: '#1e0e0a', deco: 'rocks' },

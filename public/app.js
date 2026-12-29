@@ -117,7 +117,7 @@ function campaign() {
     </div>`;
   $('#fight').onclick = fight;
   // animated layer over the chapter map (clouds, weather, birds, the hero walking the trail)
-  if (window.RovMap && window.Phaser) { const m = document.querySelector('.map'); loadPoses().then(() => { if (m.isConnected) { RovMap.mount(m, { chapter: n.chapter, stage: n.stage, hero: S.team && S.team[0], pts: MAP_PTS }); m.classList.add('live'); } }); }
+  if (window.RovMap && window.Phaser) { const m = document.querySelector('.map'); loadPoses().then(() => { if (m.isConnected) { RovMap.mount(m, { art: n.art, chapter: n.chapter, stage: n.stage, hero: S.team && S.team[0], pts: MAP_PTS }); m.classList.add('live'); } }); }
   $('#solo').onclick = () => pickHero(campaign);
   $('#refill').onclick = async () => { try { await api('energy/refill', {}); toast('Energy full — your heroes are ready!'); render(); } catch (e) { toast(e.message); } };
   $('#collect').onclick = async () => { try { const j = await api('idle', {}); chest('Camp rewards', 'Your heroes gathered this while you were away', j.collected, render); } catch (e) { toast(e.message); } };
@@ -127,7 +127,7 @@ function campaign() {
 var MAP_PTS = [[12, 78], [31, 60], [50, 78], [69, 56], [87, 70]];
 function chapterMap(n) {
   const PTS = MAP_PTS;
-  const bg = `/art/bg${((n.chapter - 1) % 6) + 1}.jpg`;
+  const bg = `/art/bg${n.art || ((n.chapter - 1) % 6) + 1}.jpg`;
   const path = PTS.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
   const done = PTS.slice(0, n.stage - 1).map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ') + (n.stage > 1 ? ` L${PTS[n.stage - 1][0]} ${PTS[n.stage - 1][1]}` : '');
   const nodes = PTS.map((p, i) => {

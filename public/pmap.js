@@ -34,12 +34,12 @@
     if (cur && cur.sig === sig && cur.w === Math.round(r.width) && cur.game.canvas) { el.appendChild(cur.game.canvas); return; }
     if (cur) { try { cur.game.destroy(true); } catch {} cur = null; }
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr), K = H / 300;
-    const k = ((o.chapter || 1) - 1) % 6, P = o.pts.map(([x, y]) => [x / 100 * W, y / 100 * H]);
+    const ak = o.art || o.chapter || 1, k = (ak - 1) % 6, P = o.pts.map(([x, y]) => [x / 100 * W, y / 100 * H]);
     // remember the stage we last showed so the hero can walk to the new one after a win
     const last = +(localStorage.getItem('rov_mapstage_' + o.chapter) || o.stage); localStorage.setItem('rov_mapstage_' + o.chapter, o.stage);
     class MapScene extends Phaser.Scene {
       constructor() { super('map'); }
-      preload() { textures(this.textures); const hk = o.hero && window.RovSkin ? RovSkin.key(o.hero, o.chapter) : o.hero; // the chapter's costume
+      preload() { textures(this.textures); const hk = o.hero && window.RovSkin ? RovSkin.key(o.hero, ak) : o.hero; // the chapter's costume
         if (o.hero) this.load.image('hero', `/art/cut/${artName(hk)}.webp`); const PZ = (typeof POSES !== 'undefined' && POSES && POSES[hk]) || {}; for (const p of ['walk1', 'walk2']) if (PZ[p]) this.load.image('p_' + p, `/art/pose/${hk}_${p}.webp`); }
       create() {
         const S = this;

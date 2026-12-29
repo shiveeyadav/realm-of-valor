@@ -96,7 +96,7 @@
     // clean the field from the last battle
     S.tweens.killAll(); S.time.removeAllEvents(); S.children.removeAll(true); S.input.removeAllListeners();
     const cam = S.cameras.main; cam.setZoom(1); cam.centerOn(W / 2, H / 2); cam.resetFX && cam.resetFX();
-    const k = ((start.stage.chapter || 1) - 1) % 6; SKCH = start.stage.chapter || 1;
+    const k = (start.stage.art || ((start.stage.chapter || 1) - 1) % 6 + 1) - 1; SKCH = k + 1;
     // boss stages use a stormier, more dramatic version of the chapter's battlefield
     const bossFight = st.units.some(u => u.boss), bgKey = 'bg' + (k + 1) + (bossFight ? 'b' : '');
     await loadArt(st.units, bgKey);

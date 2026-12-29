@@ -40,7 +40,7 @@
     if (!POSES) POSES = await fetch('/art/pose/poses.json').then(r => r.json()).catch(() => ({}));
     const r0 = stageEl.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r0.width * dpr), H = Math.round(r0.height * dpr);
     const narrow = r0.width < r0.height;
-    const chapter = ((start.stage.chapter || 1) - 1) % 6 + 1, ak = k => window.RovSkin ? RovSkin.key(k, chapter) : k; // the chapter's costume when there is one
+    const chapter = start.stage.art || ((start.stage.chapter || 1) - 1) % 6 + 1, ak = k => window.RovSkin ? RovSkin.key(k, chapter) : k; // the chapter's costume when there is one
     $('#advName').textContent = `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName}`;
     $('#advParty').innerHTML = party.map((h, i) => `<button class="pp" data-i="${i}" aria-label="${h.name}: super attack"><img src="/art/face/${artName(ak(h.key))}.jpg" alt=""><span class="php"><b></b></span><span class="pen"><b></b></span><small>${h.name.split(' ')[0]}</small></button>`).join('');
     let auto = localStorage.getItem('rov_advauto') === '1'; const paintAuto = () => { $('#advAuto').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#advAuto').classList.toggle('gold', auto); }; paintAuto();

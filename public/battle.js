@@ -10,7 +10,7 @@ async function playBattleDom(start) {
   const casts = [], taps = new Set();
   const arena = $('#arena'), world = $('#world'), stageEl = $('#stage'), fx = $('#fx');
   $('#autoBtn').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#autoBtn').classList.toggle('gold', auto);
-  $('#bgLayer').innerHTML = A.scene(start.stage.chapter);
+  $('#bgLayer').innerHTML = A.scene(start.stage.art || start.stage.chapter);
   if (window.Sfx) Sfx.music('battle');
   $('#stageName').textContent = start.stage.tower ? start.stage.chapterName : start.stage.arena ? `Arena · ${start.stage.chapterName}` : `${start.stage.chapter}-${start.stage.stage} · ${start.stage.chapterName || ''}`;
 
@@ -72,7 +72,7 @@ async function playBattleDom(start) {
   const sleep = ms => wait(ms);
   const stageRect = () => stageEl.getBoundingClientRect();
   const FX = window.Fx && !matchMedia('(prefers-reduced-motion: reduce)').matches ? window.Fx : null;
-  if (FX) { FX.attach(stageEl); FX.ambient(start.stage.chapter); }
+  if (FX) { FX.attach(stageEl); FX.ambient(start.stage.art || start.stage.chapter); }
   const fxOn = () => FX && !skip;
   // camera punch: quick zoom-kick of the whole world on big hits
   function punch(k = 1) { if (skip) return; anim(world, [{ transform: 'scale(1)' }, { transform: `scale(${1 + .035 * k})`, offset: .25 }, { transform: 'scale(1)' }], 260); }
