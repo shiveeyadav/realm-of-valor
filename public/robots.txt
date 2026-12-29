@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://realm-of-valor.shipvolta.com/sitemap.xml

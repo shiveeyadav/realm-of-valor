@@ -221,7 +221,7 @@ const app = {
 };
 // gzip cache for static text files, refreshed when the file changes size
 const GZ = { m: new Map(), get(f, buf) { const c = this.m.get(f); if (c && c.n === buf.length) return c.z; const z = require('zlib').gzipSync(buf); this.m.set(f, { n: buf.length, z }); return z; } };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = { '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
 const PUB = path.join(__dirname, 'public');
 function wrapRes(res) {
   res.status = c => { res.statusCode = c; return res; };
