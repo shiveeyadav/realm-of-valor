@@ -1,10 +1,12 @@
 // Chapter costumes (like Hero Wars skins): in chapters 4-6 heroes wear a frost / desert / sea outfit when one is painted.
+// Winter Festival: from 1 December to 15 January the original heroes wear their winter outfit everywhere else.
 window.RovSkin = (() => {
   const THEMES = [null, null, null, 'frost', 'desert', 'sea', null, null, null, null];
   const HAS = new Set(window.ROV_SKINS || []);
   return {
     theme: ch => THEMES[((ch || 1) - 1) % THEMES.length],
-    key(k, ch) { const t = THEMES[((ch || 1) - 1) % THEMES.length]; return t && HAS.has(k + '-' + t) ? k + '-' + t : k; },
+    festival: (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 15),
+    key(k, ch) { const t = THEMES[((ch || 1) - 1) % THEMES.length]; if (t && HAS.has(k + '-' + t)) return k + '-' + t; return this.festival() && HAS.has(k + '-winter') ? k + '-winter' : k; },
     base: k => String(k).split('-')[0], list: () => [...HAS],
   };
 })();

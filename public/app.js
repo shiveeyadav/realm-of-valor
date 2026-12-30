@@ -236,8 +236,8 @@ function heroProfile(key) {
       <div class="pf-art">${art}</div>
       <div class="pf-info"><div class="pf-rar rar-${h.rarity}">${h.rarity} · ${h.role}</div><h3>${h.name}</h3><div class="stars">${stars(h.stars)}</div>
         <div class="pf-lv">Level <b>${h.level}</b></div>
-        ${(() => { const sk = window.RovSkin ? [['frost', 4, 'Frostpeak'], ['desert', 5, 'Dunes'], ['sea', 6, 'Coral City']].filter(([t]) => RovSkin.list().includes(key + '-' + t)) : [];
-          return sk.length ? `<div class="pf-skins" aria-label="Chapter costumes"><span class="pf-sk on"><img src="${RovArt.face(key)}" alt=""><small>Classic</small></span>${sk.map(([t, ch, nm]) => `<span class="pf-sk" title="Worn in chapter ${ch}"><img src="${RovArt.face(key + '-' + t)}" alt=""><small>Ch ${ch} · ${nm}</small></span>`).join('')}</div>` : ''; })()}
+        ${(() => { const sk = window.RovSkin ? [['frost', 4, 'Frostpeak'], ['desert', 5, 'Dunes'], ['sea', 6, 'Coral City'], ['winter', 0, 'Winter Festival']].filter(([t]) => RovSkin.list().includes(key + '-' + t)) : [];
+          return sk.length ? `<div class="pf-skins" aria-label="Chapter costumes"><span class="pf-sk on"><img src="${RovArt.face(key)}" alt=""><small>Classic</small></span>${sk.map(([t, ch, nm]) => `<span class="pf-sk" title="${ch ? 'Worn in chapter ' + ch : 'Worn 1 Dec to 15 Jan'}"><img src="${RovArt.face(key + '-' + t)}" alt=""><small>${ch ? 'Ch ' + ch + ' · ' : ''}${nm}</small></span>`).join('')}</div>` : ''; })()}
         <div class="pf-stats"><span>HP<b>${fmt(h.hp)}</b></span><span>Attack<b>${fmt(h.atk)}</b></span><span>Armor<b>${h.armor}</b></span><span>Power<b>${fmt(h.power)}</b></span></div>
         <div class="skill"><b>${h.skill.name}</b> <span class="sklv">Lv ${h.skillLv}/${h.skillMax}</span> — ${h.skill.desc}
           ${h.skillLv < h.skillMax ? `<button class="btn small" id="pfSkill" ${S.gold < h.skillCost || h.level < h.skillNeeds ? 'disabled' : ''}>${h.level < h.skillNeeds ? `Needs hero Lv ${h.skillNeeds}` : `Upgrade skill · 🪙 ${fmt(h.skillCost)}`}</button>` : '<small>Max skill</small>'}</div>

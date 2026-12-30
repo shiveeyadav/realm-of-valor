@@ -31,7 +31,7 @@ let pass=0,fail=0; const ok=(n,c,i='')=>{c?pass++:fail++; console.log((c?'PASS '
 // titans
 (async()=>{ await new Promise(r=>setTimeout(r,4000));
  const call=mk((await mk()('register',{username:'ti'+Date.now()%1e5,email:('x'+Math.random().toString(36).slice(2)+'@t.io'),password:'titan12345'})).j.token);
- let r=await call('titans'); ok('titans view',r.j.titans.length===4&&r.j.freeTitan);
+ let r=await call('titans'); ok('titans view',r.j.titans.length===5&&r.j.titans.some(t=>t.key==='lumen'||t.id==='lumen')&&r.j.freeTitan, JSON.stringify(r.j.titans.map(t=>t.key||t.id)));
  r=await call('valley/start',{}); ok('valley needs titan',r.s===400);
  r=await call('titans/unlock',{key:'gromm'}); ok('free titan',r.s===200);
  r=await call('titans/unlock',{key:'ignar'}); ok('second titan needs souls',r.s===400);
