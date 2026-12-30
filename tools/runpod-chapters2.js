@@ -17,7 +17,7 @@ const ART = path.join(__dirname, '..', 'public', 'art');
 const POSES_OUT = path.join(__dirname, 'poses-out');
 const URLS = path.join(__dirname, 'chapters2-urls.json');
 const args = process.argv.slice(2), mi = args.indexOf('--max'), MAX = mi >= 0 ? parseFloat(args[mi + 1]) : 6;
-if (!KEY) { console.error('Set RUNPOD_API_KEY first, e.g.  RUNPOD_API_KEY=your-key node tools/runpod-chapters2.js'); process.exit(1); }
+if (!KEY || /^(apni|your|your-key|xxx)/i.test(KEY)) { console.error('Put your real RunPod API key after RUNPOD_API_KEY= (RunPod > Settings > API Keys), e.g.  RUNPOD_API_KEY=rpa_XXXX node tools/runpod-chapters2.js'); process.exit(1); }
 fs.mkdirSync(POSES_OUT, { recursive: true });
 
 const STYLE_KEEP = 'Keep exactly the same art style: chibi cel-shaded hand-painted mobile game art, same bold outlines, same shading and lighting, ' +
@@ -116,7 +116,7 @@ async function job(name, file, prompt, image, size = '1024*1024') {
     fs.writeFileSync(file, Buffer.from(await img.arrayBuffer()));
     urls[name] = url; fs.writeFileSync(URLS, JSON.stringify(urls, null, 1));
     made++; console.log(`ok  ${name}  (spent about $${spent.toFixed(2)})`);
-  } catch (e) { failed++; console.log(`ERR ${name}: ${e.message}`); if (/refused the key|balance is too low/.test(e.message)) { stopped = true; } }
+  } catch (e) { failed++; console.log(`ERR ${name}: ${e.message}`); if (/refused the key|balance is too low/.test(e.message)) { spent -= 0.02; stopped = true; } }
 }
 async function pool(jobs, n = 3) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < jobs.length && !stopped) await jobs[i++](); })); }
 
