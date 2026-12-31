@@ -58,7 +58,7 @@ function welcome(w) {
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ITEM_ICON = { blade: '🗡️', plate: '🥋', helm: '⛑️', charm: '📿' };
-function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.energy && '⚡ ' + r.energy, r.coins && '🏅 ' + r.coins, r.potions && '⚗️ ' + r.potions, ...Object.values(r.petShards || {}).filter(Boolean).map(n => '🔮 ×' + n), ...Object.values(r.titanSouls || {}).filter(Boolean).map(n => '🗿 ×' + n), ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
+function rewardText(r) { return [r.gems && '💎 ' + r.gems, r.gold && '🪙 ' + fmt(r.gold), r.essence && '✨ ' + r.essence + ' essence', r.energy && '⚡ ' + r.energy, r.coins && '🏅 ' + r.coins, r.potions && '⚗️ ' + r.potions, ...Object.values(r.petShards || {}).filter(Boolean).map(n => '🔮 ×' + n), ...Object.values(r.titanSouls || {}).filter(Boolean).map(n => '🗿 ×' + n), ...Object.entries(r.items || {}).filter(x => x[1]).map(([k, n]) => (ITEM_ICON[k] || '🎁') + ' ×' + n)].filter(Boolean).join(' · '); }
 
 function logout() { token = ''; localStorage.removeItem('rov_token'); $('#game').classList.add('hidden'); $('#auth').classList.remove('hidden'); }
 function enter() { $('#auth').classList.add('hidden'); $('#game').classList.remove('hidden'); renderTop(); render(); if (S.tutorial && !localStorage.getItem('rov_tour')) { const wait = () => $('#modal').classList.contains('hidden') ? window.tutorial && tutorial() : setTimeout(wait, 600); setTimeout(wait, 900); } }
@@ -245,6 +245,12 @@ function heroProfile(key) {
           <div class="gslots">${S.slots.map(sl => { const on = h.gear[sl.id], have = S.items[sl.id] || 0; return `<button class="gslot ${on ? 'on' : have >= h.need ? 'ready' : ''}" data-slot="${sl.id}" ${on ? 'disabled' : ''} title="${sl.name}: +${sl.stat}"><span>${sl.icon}</span><small>${on ? 'Equipped' : `${have}/${h.need}`}</small></button>`; }).join('')}</div>
           ${h.rank < S.ranks.length - 1 ? `<button class="btn ${S.slots.every(sl => h.gear[sl.id]) ? 'gold' : ''}" id="pfPromote" ${S.slots.every(sl => h.gear[sl.id]) && S.gold >= h.promoteCost ? '' : 'disabled'}>Promote to ${S.ranks[h.rank + 1].name} · 🪙 ${fmt(h.promoteCost)}</button>` : '<small>Top rank reached</small>'}
           <small class="ghint">Gear drops from campaign, Tower, Arena, Outland and guild raids. Fill all 4 slots, then promote for +12% to every stat.</small></div>
+        ${h.art ? (() => { const A = S.artifacts, locked = h.level < A.unlock;
+          return `<div class="gearbox artbox"><div class="row" style="justify-content:space-between;align-items:center"><b>Artifacts</b><span class="rkpill" style="--rk:#c9a0ff">✨ ${fmt(S.essence)} essence</span></div>
+          ${locked ? `<small class="ghint">Artifacts open at hero level ${A.unlock}. ${h.name} is level ${h.level}.</small>` : `<div class="gslots arts">${A.list.map(a => { const lv = h.art[a.id], c = h.artNext[a.id], can = lv < A.max && S.essence >= c.essence && S.gold >= c.gold;
+            return `<button class="gslot ${lv ? 'on' : ''} ${can ? 'ready' : ''}" data-art="${a.id}" ${lv >= A.max ? 'disabled' : ''} title="${a.name}: +${a.stat}"><span>${a.icon}</span><b class="artlv">${lv ? 'Lv ' + lv : 'Locked'}</b><small>${lv >= A.max ? 'Max' : lv ? `✨${c.essence} · 🪙${fmt(c.gold)}` : 'Free to open'}</small></button>`; }).join('')}</div>`}
+          <small class="ghint">Weapon adds attack, Book adds health and attack, Ring adds armor. Essence comes from Airship Expeditions, Outland and every 5th Tower floor.</small>
+          ${locked ? '' : `<button class="btn small" id="pfEss" ${S.gems < 60 ? 'disabled' : ''}>Buy 25 essence · 💎 60</button>`}</div>`; })() : ''}
         <div class="row"><button class="btn gold" id="pfLvl" ${S.gold < h.levelCost ? 'disabled' : ''}>Level up · 🪙 ${fmt(h.levelCost)}</button><button class="btn" id="mOk">Close</button></div></div></div>`;
   $('#modal').classList.remove('hidden');
   $('#mOk').onclick = () => { $('#modal').classList.add('hidden'); window.RovShow && RovShow.clear(); heroes(); };
@@ -261,6 +267,8 @@ function heroProfile(key) {
   const act = async (path, body, msg) => { const before = { hp: h.hp, atk: h.atk, power: h.power }; try { const j = await api(path, body); heroProfile(key); levelBurst(key, before); msg && toast(typeof msg === 'function' ? msg(j) : msg); } catch (e) { toast(e.message); } };
   if ($('#pfSkill')) $('#pfSkill').onclick = () => act('skill/up', { key }, `${h.skill.name} is stronger!`);
   document.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => act('gear/equip', { key, slot: b.dataset.slot }));
+  document.querySelectorAll('[data-art]').forEach(b => b.onclick = () => act('artifact/up', { key, slot: b.dataset.art }, j => `${S.artifacts.list.find(a => a.id === b.dataset.art).name} is now level ${j.level}!`));
+  if ($('#pfEss')) $('#pfEss').onclick = () => act('artifact/essence', {}, '+25 Artifact Essence');
   if ($('#pfPromote')) $('#pfPromote').onclick = () => act('gear/promote', { key }, j => `${h.name} is now ${j.rank.name} rank!`);
   $('#pfLvl').onclick = async () => {
     const before = { hp: h.hp, atk: h.atk, power: h.power };

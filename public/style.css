@@ -708,3 +708,5 @@ nav button.dot::after{animation:dotpulse 1.2s ease-in-out infinite}
 nav button.tourhi{position:relative;z-index:61;background:#e8b64a33;border-radius:12px;box-shadow:0 0 0 2px #ffd77a,0 0 24px #e8b64a}
 nav [data-tab=ranks]{position:relative}body:has(.tour) nav{z-index:62}
 #modal.overlay{overflow-y:auto;overscroll-behavior:contain}#modal .modal-card{margin:auto;max-height:none}
+
+.artbox{margin-top:10px}.gslots.arts{grid-template-columns:repeat(3,1fr)}.gslot .artlv{font-size:12px;display:block}

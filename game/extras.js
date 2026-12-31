@@ -33,6 +33,7 @@ function install(ctx) {
     if (r.potions) { p.potions = (p.potions || 0) + r.potions; }
     if (r.titanSouls) { p.titanSouls = p.titanSouls || {}; for (const [k, n] of Object.entries(r.titanSouls)) p.titanSouls[k] = (p.titanSouls[k] || 0) + n; }
     if (r.coins) p.coins = (p.coins || 0) + r.coins;
+    if (r.essence) p.essence = (p.essence || 0) + r.essence;
   };
 
   // ================= Pets =================
@@ -148,7 +149,7 @@ function install(ctx) {
       const fresh = Array.from({ length: 5 }, (_, i) => {
         const ri = Math.min(3, Math.floor(r() * r() * 4.3)), R = EXP_RAR[ri], hours = [1, 2, 4, 6, 8][Math.floor(r() * 5)], slots = Math.min(Math.max(1, heroKeys(p).length), 1 + Math.floor(r() * 3) + (ri > 1 ? 1 : 0));
         const petK = Object.keys(PETS)[Math.floor(r() * 6)], slot = PG.SLOTS[Math.floor(r() * PG.SLOTS.length)].id;
-        const reward = { gold: Math.round(900 * hours * R.mul / 50) * 50, gems: Math.round(4 * hours * R.mul), items: { [slot]: Math.max(1, Math.round(hours * R.mul / 4)) } };
+        const reward = { gold: Math.round(900 * hours * R.mul / 50) * 50, gems: Math.round(4 * hours * R.mul), items: { [slot]: Math.max(1, Math.round(hours * R.mul / 4)) }, essence: Math.round(3 * hours * R.mul) };
         if (ri >= 1 || r() < 0.4) reward.petShards = { [petK]: Math.max(2, Math.round(hours * R.mul / 2)) };
         return { id: today() + '-' + i, name: EXP_NAMES[Math.floor(r() * EXP_NAMES.length)], rarity: R.name, hours, slots, minPower: Math.round(avg * slots * R.req / 10) * 10, reward, heroes: [], endsAt: 0, claimed: false };
       });

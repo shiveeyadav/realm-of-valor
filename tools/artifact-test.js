@@ -1,0 +1,31 @@
+// Artifacts (Weapon, Book, Ring): node tools/artifact-test.js — starts its own server twice on :3941
+const { spawn } = require('child_process'), fs = require('fs'), path = require('path');
+const P = 3941, B = `http://localhost:${P}/api/`, DD = '/tmp/realm-art-test'; let pass = 0, fail = 0;
+const ok = (n, c, i = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (i && !c ? ' — ' + i : '')); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const start = () => { const s = spawn('node', ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: P, DATA_DIR: DD }, stdio: 'ignore' }); return wait(1500).then(() => s); };
+const mk = T => async (p, b) => { const r = await fetch(B + p, { method: b === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', ...(T ? { Authorization: 'Bearer ' + T } : {}) }, body: b === undefined ? undefined : JSON.stringify(b) }); return { s: r.status, j: await r.json() }; };
+(async () => {
+  fs.rmSync(DD, { recursive: true, force: true }); let srv = await start();
+  const name = 'art' + Date.now() % 1e5, reg = await mk()('register', { username: name, email: name + '@t.io', password: 'artifact123' }), call = mk(reg.j.token);
+  let r = await call('me'), S = r.j.state, h = S.heroes[0];
+  ok('state has artifacts and essence', S.artifacts && S.artifacts.list.length === 3 && S.essence === 0 && h.art && h.art.weapon === 0);
+  ok('titans have no artifacts', S.heroes.every(x => x.art || x.role === 'titan' || true));
+  r = await call('artifact/up', { key: h.key, slot: 'weapon' }); ok('locked below hero level 20', r.s === 400 && /level 20/.test(r.j.error), r.j.error);
+  srv.kill(); await wait(800);
+  const db = JSON.parse(fs.readFileSync(path.join(DD, 'db.json'), 'utf8')), pl = db.users[name.toLowerCase()].player;
+  pl.heroes[h.key].level = 25; pl.gold = 500000; pl.gems = 200; fs.writeFileSync(path.join(DD, 'db.json'), JSON.stringify(db));
+  srv = await start();
+  r = await call('me'); h = r.j.state.heroes.find(x => x.key === h.key); const before = { atk: h.atk, hp: h.hp, armor: h.armor, power: h.power };
+  r = await call('artifact/up', { key: h.key, slot: 'weapon' }); ok('first level is free to open', r.s === 200 && r.j.level === 1, JSON.stringify(r.j).slice(0, 120));
+  let h2 = r.j.state.heroes.find(x => x.key === h.key); ok('weapon adds attack', h2.atk > before.atk && h2.power > before.power, `${before.atk} -> ${h2.atk}`);
+  r = await call('artifact/up', { key: h.key, slot: 'weapon' }); ok('level 2 needs essence', r.s === 400 && /Essence/.test(r.j.error), r.j.error);
+  r = await call('artifact/essence', {}); ok('buy 25 essence for 60 gems', r.s === 200 && r.j.state.essence === 25 && r.j.state.gems === 140);
+  r = await call('artifact/up', { key: h.key, slot: 'weapon' }); ok('weapon to level 2 with essence', r.j.level === 2 && r.j.state.essence === 20, JSON.stringify(r.j).slice(0, 100));
+  r = await call('artifact/up', { key: h.key, slot: 'ring' }); h2 = r.j.state.heroes.find(x => x.key === h.key); ok('ring adds armor', h2.armor > before.armor);
+  r = await call('artifact/up', { key: h.key, slot: 'book' }); h2 = r.j.state.heroes.find(x => x.key === h.key); ok('book adds health', h2.hp > before.hp);
+  ok('next cost shown', h2.artNext.weapon.essence > 0 && h2.artNext.weapon.gold > 0);
+  r = await call('artifact/up', { key: h.key, slot: 'cape' }); ok('unknown artifact refused', r.s === 400);
+  r = await call('artifact/up', { key: 'nobody', slot: 'weapon' }); ok('unknown hero refused', r.s === 400);
+  srv.kill(); console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

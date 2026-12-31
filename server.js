@@ -191,7 +191,9 @@ function publicState(p) {
     return { key, name: b.name, role: b.role, rarity: b.rarity, glyph: b.glyph, color: b.color, level: h.level, stars: h.stars,
       ...st, power: power(st), skill: b.skill, levelCost: levelCost(h.level),
       rank: h.rank || 0, gear: h.gear || {}, skillLv: h.skill || 1, skillMax: PG.SKILL_MAX, skillCost: PG.skillCost(h.skill || 1), skillNeeds: PG.skillNeedsLevel(h.skill || 1),
-      need: PG.itemsNeeded(h.rank || 0), promoteCost: PG.promoteCost(h.rank || 0), pet: petOf(p, key) };
+      need: PG.itemsNeeded(h.rank || 0), promoteCost: PG.promoteCost(h.rank || 0), pet: petOf(p, key),
+      art: TITANS[key] ? null : Object.fromEntries(PG.ARTIFACTS.map(a => [a.id, (h.art || {})[a.id] || 0])),
+      artNext: TITANS[key] ? null : Object.fromEntries(PG.ARTIFACTS.map(a => { const lv = (h.art || {})[a.id] || 0; return [a.id, lv ? PG.artCost(lv) : { essence: 0, gold: 0 }]; })) };
   }).sort((a, b) => b.power - a.power);
   const s = stageInfo(p.stage);
   syncEnergy(p); ensureCode(p);
@@ -202,7 +204,7 @@ function publicState(p) {
     energy: p.energy, energyMax: ENERGY_MAX, energyCost: ENERGY_COST, refillGems: REFILL_GEMS,
     nextEnergyIn: p.energy >= ENERGY_MAX ? 0 : Math.max(0, ENERGY_REGEN_MS - (now() - p.energyAt)),
     items: Object.fromEntries(PG.SLOTS.map(x => [x.id, (p.items || {})[x.id] || 0])), ranks: PG.RANKS, slots: PG.SLOTS.map(({ id, name, icon, stat }) => ({ id, name, icon, stat })), guild: p.guild || null,
-    coins: p.coins || 0, name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
+    coins: p.coins || 0, essence: p.essence || 0, artifacts: { list: PG.ARTIFACTS, unlock: PG.ART_UNLOCK, max: PG.ART_MAX }, name: p.name, gold: p.gold, gems: p.gems, stage: p.stage, battles: p.battles, wins: p.wins,
     heroes, team: p.team, teamPower: teamPower(p), idle: idlePending(p), idleRates: idleRates(p),
     freeSummonReady: now() >= p.freeSummonAt, freeSummonAt: p.freeSummonAt, summonCost: SUMMON_COST,
     dailyReady: now() >= p.dailyAt,
@@ -430,6 +432,7 @@ function towerFinish(p, b, result, res) {
   let rewards = { gold: 0, gems: 0, win: result.win };
   if (result.win) {
     const fl = towerFloor(p, b.tower.floor); rewards = { ...fl.rewards, win: true }; p.gold += rewards.gold; p.gems += rewards.gems; t.gold += rewards.gold; t.gems += rewards.gems; if (fl.boss) rewards.items = dropItems(p, 3); else if (fl.floor % 5 === 0) rewards.items = dropItems(p, 1);
+    if (fl.floor % 5 === 0) { rewards.essence = 4 + fl.floor; p.essence = (p.essence || 0) + rewards.essence; }
     t.floor = fl.floor; t.best = Math.max(t.best, t.floor);
     if (t.floor < TOWER_FLOORS) { const pool = [...BLESSINGS].sort(() => Math.random() - .5).slice(0, 3); t.choice = pool.map(x => x.id); }
   } else t.dead = true;
@@ -491,7 +494,7 @@ app.post('/api/outland/start', auth, (req, res) => {
 });
 function outlandFinish(p, b, result, res) {
   const o = outland(p); track(p, 'battles'); let rewards = { gold: 300, gems: 0, win: false };
-  if (result.win) { const f = outlandFight(p, OUTLAND.find(x => x.id === b.outland.boss)); rewards = { gold: f.rewards.gold, gems: f.rewards.gems, win: true }; rewards.items = dropItems(p, f.rewards.items); rewards.souls = giveSouls(p, 3); o.lv[b.outland.boss] = b.outland.lv + 1; track(p, 'wins'); }
+  if (result.win) { const f = outlandFight(p, OUTLAND.find(x => x.id === b.outland.boss)); rewards = { gold: f.rewards.gold, gems: f.rewards.gems, win: true, essence: 6 + 2 * Math.min(20, f.lv) }; p.essence = (p.essence || 0) + rewards.essence; rewards.items = dropItems(p, f.rewards.items); rewards.souls = giveSouls(p, 3); o.lv[b.outland.boss] = b.outland.lv + 1; track(p, 'wins'); }
   p.gold += rewards.gold; p.gems += rewards.gems; save();
   return res.json({ win: result.win, rewards, outland: { boss: b.outland.boss, lv: o.lv[b.outland.boss] || 1 }, state: publicState(p) });
 }
@@ -683,6 +686,20 @@ app.post('/api/arena/start', auth, (req, res) => {
 });
 
 // Pets, Shop, Airship expeditions and Grand Arena live in game/extras.js
+// ----- Artifacts: Weapon, Book and Ring for every hero (game/progress.js has the numbers) -----
+const ESSENCE_PACK = { gems: 60, essence: 25 };
+app.post('/api/artifact/up', auth, (req, res) => {
+  const p = req.player, key = String(req.body.key || ''), h = p.heroes[key], a = PG.ARTIFACTS.find(x => x.id === req.body.slot);
+  if (!h || TITANS[key]) return res.status(400).json({ error: 'Pick one of your heroes.' }); if (!a) return res.status(400).json({ error: 'Pick an artifact.' });
+  if (h.level < PG.ART_UNLOCK) return res.status(400).json({ error: `Artifacts open at hero level ${PG.ART_UNLOCK}.` });
+  h.art = h.art || {}; const lv = h.art[a.id] || 0; if (lv >= PG.ART_MAX) return res.status(400).json({ error: 'This artifact is at the top level.' });
+  const c = lv ? PG.artCost(lv) : { essence: 0, gold: 0 };
+  if ((p.essence || 0) < c.essence) return res.status(400).json({ error: `You need ${c.essence} Artifact Essence. Get it from Airship Expeditions, Outland and every 5th Tower floor.` });
+  if (p.gold < c.gold) return res.status(400).json({ error: 'Not enough gold.' });
+  p.essence -= c.essence; p.gold -= c.gold; h.art[a.id] = lv + 1; track(p, 'artifacts'); save(); res.json({ level: lv + 1, state: publicState(p) });
+});
+app.post('/api/artifact/essence', auth, (req, res) => { const p = req.player; if (p.gems < ESSENCE_PACK.gems) return res.status(400).json({ error: 'Not enough gems.' });
+  p.gems -= ESSENCE_PACK.gems; p.essence = (p.essence || 0) + ESSENCE_PACK.essence; save(); res.json({ state: publicState(p) }); });
 const EX = { app, auth, db, save, publicState, pending, buildUnits, simulate, heroStats, power, HEROES, TITANS, PG, today, now, track, syncEnergy, BOT_NAMES };
 require('./game/extras').install(EX);
 Object.assign(EX, { arenaTeam, dropItems, summonOne, sendMail, guildOf, PUBLIC_URL, ENERGY_MAX, giveBasic: give, trackHooks, teamPower });
