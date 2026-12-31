@@ -23,7 +23,7 @@
     document.body.insertAdjacentHTML('beforeend', `<div id="adv" class="overlay hidden" role="dialog" aria-label="Adventure">
       <div class="adv-stage" id="advStage"></div>
       <div class="adv-top"><span class="sname" id="advName"></span><div class="adv-prog"><i id="advProg"></i><span id="advWave"></span></div>
-        <span class="adv-ctl"><button class="btn small" id="advAuto">Auto</button><button class="btn small" id="advSnd" aria-label="Sound">🔊</button><button class="btn small" id="advQuit">Retreat</button></span></div>
+        <span class="adv-ctl"><button class="btn small" id="advSpd" aria-label="Game speed">×1</button><button class="btn small" id="advAuto">Auto</button><button class="btn small" id="advSnd" aria-label="Sound">🔊</button><button class="btn small" id="advQuit">Retreat</button></span></div>
       <div class="adv-boss hidden" id="advBoss"><span id="advBossName"></span><i><b id="advBossHp"></b></i></div>
       <div class="adv-party" id="advParty"></div>
       <div class="adv-pad"><button class="ab mv" id="advL" aria-label="Move left">◀</button><button class="ab mv" id="advR" aria-label="Move right">▶</button></div>
@@ -45,6 +45,10 @@
     $('#advParty').innerHTML = party.map((h, i) => `<button class="pp" data-i="${i}" aria-label="${h.name}: super attack"><img src="/art/face/${artName(ak(h.key))}.jpg" alt=""><span class="php"><b></b></span><span class="pen"><b></b></span><small>${h.name.split(' ')[0]}</small></button>`).join('');
     let auto = localStorage.getItem('rov_advauto') === '1'; const paintAuto = () => { $('#advAuto').textContent = 'Auto: ' + (auto ? 'ON' : 'OFF'); $('#advAuto').classList.toggle('gold', auto); }; paintAuto();
     $('#advAuto').onclick = () => { auto = !auto; localStorage.setItem('rov_advauto', auto ? '1' : '0'); paintAuto(); };
+    // game speed: x1, x1.5, x2, x3 (the whole fight runs faster: movement, attacks, effects)
+    const SPEEDS = [1, 1.5, 2, 3]; let gsp = SPEEDS.includes(+localStorage.getItem('rov_advspd')) ? +localStorage.getItem('rov_advspd') : 1; window.__advSpeed = gsp;
+    const paintSpd = () => { $('#advSpd').textContent = '×' + gsp; $('#advSpd').classList.toggle('gold', gsp > 1); window.__advSpeed = gsp; const sc = window.__advScene; if (sc) { sc.tweens.timeScale = gsp; sc.time.timeScale = gsp; } }; paintSpd();
+    $('#advSpd').onclick = () => { gsp = SPEEDS[(SPEEDS.indexOf(gsp) + 1) % SPEEDS.length]; localStorage.setItem('rov_advspd', String(gsp)); paintSpd(); };
     $('#advSnd').onclick = () => { if (window.Sfx) { const on = Sfx.toggle(); $('#advSnd').textContent = on ? '🔊' : '🔈'; } };
     sfx('music', 'battle');
 
@@ -59,8 +63,8 @@
             for (const p of ['windup', 'strike', 'cast', 'hurt', 'walk1', 'walk2']) if (POSES[k] && POSES[k][p]) this.load.image(`pose_${k}_${p}`, `/art/pose/${k}_${p}.webp`);
           }
         }
-        create() { setup(this); }
-        update(t, dt) { tick(Math.min(50, dt)); }
+        create() { window.__advScene = this; this.tweens.timeScale = this.time.timeScale = window.__advSpeed || 1; setup(this); }
+        update(t, dt) { tick(Math.min(50, dt) * (window.__advSpeed || 1)); }
       }
       const game = new Phaser.Game({ type: Phaser.AUTO, parent: stageEl, width: W, height: H, backgroundColor: '#1a1424', scene: Run,
         scale: { mode: Phaser.Scale.NONE }, render: { antialias: true }, audio: { noAudio: true }, banner: false });
@@ -243,21 +247,32 @@
         e.state = 'attack'; e.cd = (e.side === 'a' ? 820 : 1350) * 100 / Math.max(60, e.speed);
         if (e.side === 'a') { const sw = window.__advSwings = window.__advSwings || {}; sw[e.k] = (sw[e.k] || 0) + 1; } // swings per hero (for tests)
         e.face = Math.sign(t.x - e.x) || e.face; setFlip(e);
-        setPose(e, 'windup');
+        // heroes chain hits: 1, 2, then a big spinning finisher (like a combo in Hero Wars style games)
+        let step = 1; if (e.side === 'a') { step = S.time.now - (e.lastHit || 0) < 1100 ? (e.combo || 0) % 3 + 1 : 1; e.combo = step; e.lastHit = S.time.now; if (step === 3) e.cd *= 1.25; }
+        setPose(e, 'windup'); squash(e, .9, 1.07, 140);
         S.tweens.add({ targets: e, kb: -e.face * e.bw * .07, duration: 160 });
         if (e.side === 'e') telegraph(e);
         S.time.delayedCall(e.side === 'a' ? 170 : 320, () => {
-          if (e.dead) return; setPose(e, 'strike');
-          if (!e.ranged) { S.tweens.add({ targets: e, kb: e.face * e.bw * .18, duration: 90, yoyo: true }); trail(e); sfx('swing', KIND(e.d) === 'blunt');
+          if (e.dead) return; setPose(e, 'strike'); squash(e, 1.12, .93, 110);
+          if (step === 3) finisher(e); else if (step === 2 && !e.ranged) S.time.delayedCall(70, () => !e.dead && slash(e.x + e.face * e.bw * .5, e.y - e.bw * .55, e.bw * .38, -e.face, hex(e.d.color)));
+          if (!e.ranged) { S.tweens.add({ targets: e, kb: e.face * e.bw * (step === 3 ? .3 : .18), duration: 90, yoyo: true }); trail(e, step === 3 ? 5 : 3); sfx('swing', KIND(e.d) === 'blunt');
             // two melee fighters swinging at the same moment: their weapons meet (clash); otherwise a facing melee target sometimes parries
             const bothMetal = !t.ranged && !t.dead && METAL.has(KIND(t.d)) && KIND(e.d) !== 'claw', facing = Math.sign(e.x - t.x) === t.face;
             if (bothMetal && t.state === 'attack' && facing && Math.random() < .7) clash(e, t);
             else if (bothMetal && facing && t.state !== 'hurt' && !t.boss && Math.random() < (t.side === 'a' ? .12 : .18)) parry(e, t);
-            else { slash(t.x + t.kb, t.y - t.bw * .45, t.bw * .42, e.face, hex(e.side === 'a' ? e.d.color : '#ff5a3a')); hit(e, t, 1); } }
-          else shoot(e, t, () => hit(e, t, 1));
+            else { slash(t.x + t.kb, t.y - t.bw * .45, t.bw * (step === 3 ? .6 : .42), e.face, hex(e.side === 'a' ? e.d.color : '#ff5a3a')); hit(e, t, step === 3 ? 1.6 : 1, step === 3 ? { big: true } : {}); if (step > 1) comboText(e, step); } }
+          else shoot(e, t, () => { hit(e, t, step === 3 ? 1.6 : 1, step === 3 ? { big: true } : {}); if (step > 1) comboText(e, step); });
           S.time.delayedCall(240, () => { if (!e.dead) { e.state = 'idle'; setPose(e, null); } });
         });
       }
+      // squash and stretch: the body gathers before a swing and stretches into it
+      function squash(e, sx, sy, ms) { if (!e.body || !e.body.active) return; S.tweens.add({ targets: e.body, scaleX: sx, scaleY: sy, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => { if (e.body.active) { e.body.scaleX = 1; } } }); }
+      // third hit: the hero spins, a ring of light and a heavy knock-back
+      function finisher(e) { window.__advFinishers = (window.__advFinishers || 0) + 1;
+        S.tweens.add({ targets: e.body, angle: e.face * 360, duration: 260, ease: 'Cubic.easeOut', onComplete: () => { if (e.body.active) e.body.angle = 0; } });
+        ring(e.x + e.face * e.bw * .3, e.y - e.bw * .45, hex(e.d.color), e.bw * 1.4); burst(e.x + e.face * e.bw * .4, e.y - e.bw * .5, 18, hex(e.d.color), 1); }
+      function comboText(e, n) { const w = S.add.text(e.x, e.y - e.bw * 1.15, n === 3 ? 'COMBO x3!' : 'x' + n, { fontFamily: 'Georgia, serif', fontStyle: 'bold', fontSize: Math.round(e.bw * (n === 3 ? .17 : .13)) + 'px', color: n === 3 ? '#ffe06a' : '#ffffff', stroke: '#2a1a00', strokeThickness: Math.round(e.bw * .025) }).setOrigin(.5).setDepth(9650).setScale(.5);
+        S.tweens.add({ targets: w, scale: 1, duration: 120, ease: 'Back.easeOut', onComplete: () => S.tweens.add({ targets: w, y: w.y - e.bw * .2, alpha: 0, duration: 450, delay: 200, onComplete: () => w.destroy() }) }); }
       function swingAir(e) { if (e.state !== 'idle' && e.state !== 'walk') return; e.state = 'attack'; e.cd = 400; setPose(e, 'strike'); trail(e); slash(e.x + e.face * e.bw * .45, e.y - e.bw * .45, e.bw * .36, e.face, hex(e.d.color)); S.time.delayedCall(220, () => { e.state = 'idle'; setPose(e, null); }); }
       function hit(src, t, mult, o = {}) {
         if (t.dead) return;
@@ -367,7 +382,8 @@
         const alive = ents.filter(e => !e.dead), dir = input.l ? -1 : 1;
         const block = alive.length && dir > 0 ? Math.min(...alive.map(e => e.x)) - h.bw * .3 : Infinity;
         const to = Math.max(W * .04, Math.min(block, h.x + dir * h.bw * .9));
-        S.tweens.add({ targets: h, x: to, duration: 180, ease: 'Cubic.easeOut' }); puff(h.x, h.y, 1.2); S.time.delayedCall(380, () => { h.invuln = false; });
+        S.tweens.add({ targets: h, x: to, duration: 180, ease: 'Cubic.easeOut' }); puff(h.x, h.y, 1.2); squash(h, 1.15, .9, 160);
+        S.tweens.add({ targets: h.body, y: -h.bw * .12, duration: 90, yoyo: true, ease: 'Sine.easeOut' }); S.time.delayedCall(380, () => { h.invuln = false; });
       }
 
       // ---------- effects ----------
